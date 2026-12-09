@@ -8,3 +8,4 @@ next-env.d.ts
 coverage
 dist-offline
 offline/generated
+dist-pwa

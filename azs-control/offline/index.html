@@ -9,6 +9,25 @@
 </head>
 <body>
 <div id="root"></div>
+<div id="azs-fallback" style="display:none;font-family:system-ui,sans-serif;max-width:560px;margin:24px auto;padding:20px;border-radius:12px;background:#fff;color:#0a1330;line-height:1.5">
+<b style="font-size:18px">AZS CONTROL ашылмады</b>
+<p id="azs-fb-msg" style="margin:8px 0"></p>
+<ol style="margin:8px 0 0 18px;padding:0;font-size:15px">
+<li>Файлды хабарлағыштың (WhatsApp, Telegram) ішінде емес, <b>Chrome / Safari / Edge</b> браузерінде ашыңыз: файлды жүктеп алыңыз да, «Файлдар» ішінен «Браузермен ашу» таңдаңыз.</li>
+<li>Браузер жаңа болуы керек (Chrome 100+, Safari 16.4+, Firefox 113+).</li>
+<li>Жасырын режимде (инкогнито) ашпаңыз.</li>
+<li>Файл толық жүктелгенін тексеріңіз: өлшемі шамамен 12 МБ.</li>
+</ol></div>
+<script>
+(function(){
+  var fb=document.getElementById('azs-fallback'),msg=document.getElementById('azs-fb-msg');
+  function show(t){ if(window.__azsReady) return; msg.textContent=t||''; fb.style.display='block'; document.body.style.background='#0a1330' }
+  window.addEventListener('error',function(e){ show('Қате: '+(e&&e.message||'')) });
+  window.addEventListener('unhandledrejection',function(e){ show('Қате: '+(e&&e.reason&&e.reason.message||e.reason||'')) });
+  if(typeof DecompressionStream==='undefined'||typeof WebAssembly==='undefined') show('Браузеріңіз тым ескі (WebAssembly / DecompressionStream жоқ).');
+  setTimeout(function(){ if(!window.__azsReady) show('Жүктелу тым ұзаққа созылды.') },60000);
+})();
+</script>
 <script type="module" src="./main.tsx"></script>
 </body>
 </html>

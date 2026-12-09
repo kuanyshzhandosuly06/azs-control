@@ -52,7 +52,7 @@ function Router() {
 function Boot() {
   const [ready, setReady] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { getDb().then(() => setReady(true)).catch((e) => setErr(String(e?.message ?? e))) }, [])
+  useEffect(() => { getDb().then(() => { ;(window as unknown as Record<string, unknown>).__azsReady = true; setReady(true) }).catch((e) => setErr(String(e?.message ?? e))) }, [])
   useEffect(() => { if (!window.location.hash) history.replaceState(null, '', '#/') }, [])
   if (err) return <div className="m-6 max-w-xl rounded-xl bg-red-50 p-5 text-red-800">Деректер базасын іске қосу мүмкін болмады: {err}. Chrome, Edge, Safari немесе Firefox-тың жаңа нұсқасын қолданыңыз.</div>
   if (!ready) return (

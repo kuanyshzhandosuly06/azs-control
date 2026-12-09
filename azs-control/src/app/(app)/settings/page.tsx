@@ -1,0 +1,162 @@
+'use client'
+import { useState } from 'react'
+import { PageHeader, Card, Field, Alert, Loading, ErrorBox, Empty, Chip } from '@/components/ui'
+import Icon from '@/components/Icon'
+import { useAction, useData, useToast } from '@/lib/hooks'
+import { getProducts, rpc } from '@/lib/api'
+import { sb } from '@/lib/supabase/client'
+import { downloadJson, exportExcel } from '@/lib/export'
+import { fmtDate, fmtMoney, todayISO } from '@/lib/format'
+import { ACTION_LABEL, KIND_LABEL, TABLE_LABEL } from '@/lib/labels'
+import type { Section } from '@/lib/reports'
+
+const num = (s: string) => (s.trim() === '' ? NaN : Number(s.replace(',', '.')))
+
+export default function SettingsPage() {
+  return (
+    <>
+      <PageHeader title="Баптаулар" subtitle="Бағалар, қауіпсіздік, резервтік көшірме және өзгерістер тарихы" />
+      <div className="space-y-4">
+        <Prices />
+        <Password />
+        <Backup />
+        <Audit />
+      </div>
+    </>
+  )
+}
+
+function Prices() {
+  const { data, error, loading, reload } = useData(getProducts)
+  const [edits, setEdits] = useState<Record<string, { sell?: string; min?: string }>>({})
+  const { busy, run } = useAction()
+  if (loading && !data) return <Card title="Бағалар"><Loading /></Card>
+  if (error || !data) return <ErrorBox error={error ?? 'Қате'} retry={reload} />
+
+  return (
+    <Card title="Сату бағасы және қалдық шегі">
+      <p className="mb-3 text-sm text-slate-500">Бағаны өзгерткенде жаңа сатылымдарға жаңа баға қолданылады. Бұрынғы сатылымдар өзгермейді.</p>
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th>Өнім</th><th>Түрі</th><th className="num">Соңғы сатып алу</th><th className="num">Өзіндік құн</th><th>Сату бағасы, ₸/л</th><th>Ескерту шегі, л</th><th /></tr></thead>
+          <tbody>
+            {data.map((p) => {
+              const e = edits[p.id] ?? {}
+              const sell = e.sell ?? String(p.sell_price)
+              const min = e.min ?? String(p.min_stock)
+              const dirty = e.sell !== undefined || e.min !== undefined
+              const ok = !isNaN(num(sell)) && num(sell) >= 0 && !isNaN(num(min)) && num(min) >= 0
+              return (
+                <tr key={p.id}>
+                  <td className="font-medium">{p.name}</td><td><Chip tone="gray">{KIND_LABEL[p.kind]}</Chip></td>
+                  <td className="num">{fmtMoney(p.purchase_price)}</td><td className="num">{fmtMoney(p.cost_price)}</td>
+                  <td><input inputMode="decimal" className="inp !w-32" value={sell} onChange={(ev) => setEdits({ ...edits, [p.id]: { ...e, sell: ev.target.value } })} /></td>
+                  <td><input inputMode="decimal" className="inp !w-28" value={min} onChange={(ev) => setEdits({ ...edits, [p.id]: { ...e, min: ev.target.value } })} /></td>
+                  <td className="text-right"><button className="btn-primary btn-sm" disabled={!dirty || !ok || busy} onClick={async () => {
+                    const r = await run(async () => {
+                      const { error: er } = await sb().from('products').update({ sell_price: num(sell), min_stock: num(min) }).eq('id', p.id)
+                      if (er) throw new Error(er.message)
+                      return true
+                    }, `${p.name}: сақталды`)
+                    if (r) { const n = { ...edits }; delete n[p.id]; setEdits(n); reload() }
+                  }}>Сақтау</button></td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  )
+}
+
+function Password() {
+  const [cur, setCur] = useState('')
+  const [a, setA] = useState('')
+  const [b, setB] = useState('')
+  const { busy, run } = useAction()
+  const mismatch = b !== '' && a !== b
+  const short = a !== '' && a.length < 8
+  return (
+    <Card title="Құпиясөзді өзгерту">
+      <form className="grid max-w-xl gap-3" onSubmit={async (e) => {
+        e.preventDefault()
+        const r = await run(async () => {
+          const { data: u } = await sb().auth.getUser()
+          if (!u.user?.email) throw new Error('Сессия аяқталды. Қайта кіріңіз')
+          const chk = await sb().auth.signInWithPassword({ email: u.user.email, password: cur })
+          if (chk.error) throw new Error('Қазіргі құпиясөз қате')
+          const { error } = await sb().auth.updateUser({ password: a })
+          if (error) throw new Error(error.message)
+          return true
+        }, 'Құпиясөз өзгертілді')
+        if (r) { setCur(''); setA(''); setB('') }
+      }}>
+        <Field label="Қазіргі құпиясөз"><input type="password" className="inp" autoComplete="current-password" value={cur} onChange={(e) => setCur(e.target.value)} required /></Field>
+        <Field label="Жаңа құпиясөз (кемінде 8 таңба)"><input type="password" className="inp" autoComplete="new-password" value={a} onChange={(e) => setA(e.target.value)} required /></Field>
+        <Field label="Жаңа құпиясөзді қайталаңыз"><input type="password" className="inp" autoComplete="new-password" value={b} onChange={(e) => setB(e.target.value)} required /></Field>
+        {short && <Alert tone="error">Құпиясөз кемінде 8 таңбадан тұруы керек</Alert>}
+        {mismatch && <Alert tone="error">Құпиясөздер сәйкес емес</Alert>}
+        <div><button className="btn-primary" disabled={busy || !cur || short || mismatch || !a || !b}>Құпиясөзді өзгерту</button></div>
+      </form>
+    </Card>
+  )
+}
+
+function Backup() {
+  const { busy, run } = useAction()
+  const toast = useToast()
+  const get = () => rpc<Record<string, any>>('export_backup')
+  return (
+    <Card title="Резервтік көшірме">
+      <p className="mb-3 text-sm text-slate-600">Барлық деректерді (сатылым, қойма, қарыз, шығын, тарих) файлға жүктеп алыңыз. Файлды қауіпсіз жерде сақтаңыз — онда құпия қаржылық ақпарат бар.
+        Сонымен қатар Supabase өз тарапынан деректер базасының автоматты көшірмесін жасайды (Supabase Dashboard → Database → Backups).</p>
+      <div className="flex flex-wrap gap-2">
+        <button className="btn-dark" disabled={busy} onClick={() => run(async () => { downloadJson(`azs-control-көшірме-${todayISO()}.json`, await get()) }, 'Көшірме жүктелді')}><Icon name="download" className="h-4 w-4" /> JSON көшірме</button>
+        <button className="btn-ghost" disabled={busy} onClick={() => run(async () => {
+          const b = await get()
+          const sections: Section[] = Object.entries(b).filter(([, v]) => Array.isArray(v) && (v as any[]).length).map(([k, v]) => {
+            const rows = v as Record<string, unknown>[]
+            const head = Object.keys(rows[0])
+            return { title: k, head, rows: rows.map((r) => head.map((h) => { const x = r[h]; return x == null ? '' : typeof x === 'object' ? JSON.stringify(x) : String(x) })) }
+          })
+          if (!sections.length) { toast('err', 'Деректер жоқ'); return }
+          await exportExcel(`azs-control-көшірме-${todayISO()}`, sections)
+        }, 'Excel көшірме жүктелді')}><Icon name="download" className="h-4 w-4" /> Excel көшірме</button>
+      </div>
+    </Card>
+  )
+}
+
+function Audit() {
+  const { data, error, loading, reload } = useData(async () => {
+    const { data, error } = await sb().from('audit_logs').select('*').order('created_at', { ascending: false }).limit(100)
+    if (error) throw new Error(error.message)
+    return data as any[]
+  })
+  const [open, setOpen] = useState<number | null>(null)
+  const when = (iso: string) => { const d = new Date(iso); return `${fmtDate(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+  return (
+    <Card title="Өзгерістер тарихы (соңғы 100)" right={<button className="btn-ghost btn-sm" onClick={reload}>Жаңарту</button>}>
+      {loading && !data ? <Loading /> : error ? <ErrorBox error={error} /> : !data?.length ? <Empty text="Тарих бос" /> : (
+        <div className="overflow-x-auto">
+          <table className="tbl">
+            <thead><tr><th>Уақыты</th><th>Бөлім</th><th>Әрекет</th><th /></tr></thead>
+            <tbody>
+              {data.map((l) => (
+                <>
+                  <tr key={l.id}>
+                    <td className="whitespace-nowrap">{when(l.created_at)}</td><td>{TABLE_LABEL[l.table_name] ?? l.table_name}</td>
+                    <td><Chip tone={l.action === 'DELETE' ? 'red' : l.action === 'INSERT' ? 'green' : 'orange'}>{ACTION_LABEL[l.action] ?? l.action}</Chip></td>
+                    <td className="text-right"><button className="btn-ghost btn-sm" onClick={() => setOpen(open === l.id ? null : l.id)}>{open === l.id ? 'Жасыру' : 'Мәліметі'}</button></td>
+                  </tr>
+                  {open === l.id && <tr key={l.id + 'd'}><td colSpan={4}><pre className="max-h-64 overflow-auto rounded-lg bg-slate-50 p-3 text-xs text-slate-700">{JSON.stringify({ ескі: l.old_data, жаңа: l.new_data }, null, 2)}</pre></td></tr>}
+                </>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  )
+}

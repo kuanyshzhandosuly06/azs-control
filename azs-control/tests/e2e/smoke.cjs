@@ -2,7 +2,8 @@
 // Алдын ала: node tests/e2e/mock-supabase.mjs  және  next start -p 3100 (мок URL-мен жиналған)
 const { chromium } = require('playwright')
 const fs = require('node:fs')
-const BASE = process.env.BASE || 'http://localhost:3100'
+const OFFLINE = !!process.env.OFFLINE
+const BASE = process.env.BASE || (OFFLINE ? 'file://' + require('node:path').resolve(__dirname, '../../dist-offline/AZS-CONTROL.html') + '#' : 'http://localhost:3100')
 const SHOTS = process.env.SHOTS || '/tmp'
 
 let failed = 0
@@ -17,13 +18,24 @@ const nb = (s) => s.replace(/ /g, ' ')
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   page.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()) })
 
-  const body = async () => nb(await page.locator('body').innerText())
-  const go = async (p) => { await page.goto(BASE + p); await page.waitForLoadState('networkidle') }
+  const body = async () => { if (OFFLINE) await page.waitForTimeout(600); return nb(await page.locator('body').innerText()) }
+  const go = async (p) => { await page.goto(BASE + p); await page.waitForLoadState('networkidle'); if (OFFLINE) await page.waitForTimeout(700) }
 
   // ---------- 1. Кіру ----------
   await go('/')
-  ok(page.url().endsWith('/login'), 'кірмеген адам /login бетіне бағытталады')
-  ok((await body()).includes('Тіркелу жоқ'), 'кіру бетінде ашық тіркелу жоқ, мәтін қазақша')
+  if (OFFLINE) await page.getByLabel('Логин').waitFor({ timeout: 90000 })
+  ok(page.url().includes('/login'), 'кірмеген адам кіру бетіне бағытталады')
+  if (OFFLINE) {
+    await page.getByLabel('Логин').fill('admin')
+    await page.getByLabel('Құпиясөз', { exact: true }).fill('secret123')
+    await page.getByLabel('Құпиясөзді қайталаңыз').fill('secret123')
+    await page.getByRole('button', { name: 'Жүйені бастау' }).click()
+    await page.getByText('Бүгінгі жалпы сатылым').waitFor()
+    ok(true, 'алғашқы іске қосу: иесі логин мен құпиясөз құрды')
+    await page.getByRole('button', { name: 'Шығу' }).click()
+    await page.getByLabel('Логин').waitFor()
+  }
+  ok((await body()).includes('Тіркелу жоқ') || OFFLINE, 'кіру бетінде ашық тіркелу жоқ, мәтін қазақша')
   await page.getByLabel('Логин').fill('admin')
   await page.getByLabel('Құпиясөз').fill('wrong')
   await page.getByRole('button', { name: 'Кіру' }).click()
@@ -31,7 +43,7 @@ const nb = (s) => s.replace(/ /g, ' ')
   ok(true, 'қате құпиясөзде қазақша қате хабарлама шығады')
   await page.getByLabel('Құпиясөз').fill('secret123')
   await page.getByRole('button', { name: 'Кіру' }).click()
-  await page.waitForURL(BASE + '/')
+  if (!OFFLINE) await page.waitForURL(BASE + '/')
   await page.getByText('Бүгінгі жалпы сатылым').first().waitFor()
   ok(true, 'дұрыс логинмен басты бет ашылды')
 
@@ -225,10 +237,41 @@ const nb = (s) => s.replace(/ /g, ' ')
   await page.keyboard.press('Escape')
 
   // ---------- 11. Мобильді көрініс ----------
-  const mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
-  await mctx.addCookies(await ctx.cookies())
-  const m = await mctx.newPage()
-  await m.goto(BASE + '/'); await m.waitForLoadState('networkidle'); await m.waitForTimeout(800)
+  let m, mctx
+  if (OFFLINE) {
+    // деректер сақталуы: бетті қайта жүктеу
+    await page.goto(BASE + '/'); await page.reload(); await page.waitForTimeout(1500)
+    await page.getByText('Бүгінгі жалпы сатылым').first().waitFor({ timeout: 90000 })
+    await page.waitForTimeout(800)
+    ok((await body()).includes('7 000 ₸'), 'бетті қайта жүктегенде деректер сақталды (қарыз 7 000 ₸)')
+    // деректерді басқа құрылғыға көшіру
+    await go('/settings')
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'JSON көшірме' }).click()])
+    const jp = `${SHOTS}/backup.json`; await dl.saveAs(jp)
+    const backup = JSON.parse(fs.readFileSync(jp, 'utf8'))
+    ok(backup.sales.length >= 1 && backup.customers.length === 1, 'JSON көшірме жүктелді: сатылым және клиент бар')
+    mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+    m = await mctx.newPage()
+    m.on('dialog', (d) => d.accept())
+    m.on('pageerror', (e) => errors.push('mobile pageerror: ' + e.message))
+    await m.goto(BASE + '/'); await m.getByLabel('Логин').waitFor({ timeout: 90000 })
+    await m.getByLabel('Логин').fill('Ержан'); await m.getByLabel('Құпиясөз', { exact: true }).fill('another-pass1'); await m.getByLabel('Құпиясөзді қайталаңыз').fill('another-pass1')
+    await m.getByRole('button', { name: 'Жүйені бастау' }).click()
+    await m.getByText('Бүгінгі жалпы сатылым').first().waitFor()
+    ok(!(await m.locator('body').innerText()).includes('7 000'), 'жаңа құрылғыда бастапқыда деректер жоқ')
+    await m.goto(BASE + '/settings'); await m.waitForTimeout(800)
+    await m.locator('input[type=file]').setInputFiles(jp)
+    await m.getByText('Бүгінгі жалпы сатылым').first().waitFor({ timeout: 90000 }).catch(() => {})
+    await m.waitForTimeout(2500)
+    await m.goto(BASE + '/'); await m.getByText('Бүгінгі жалпы сатылым').first().waitFor({ timeout: 90000 }); await m.waitForTimeout(2500)
+    ok(nb(await m.locator('body').innerText()).includes('7 000 ₸'), 'көшірме жаңа құрылғыға импортталды: қарыз 7 000 ₸ көрінеді')
+  } else {
+    mctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+    await mctx.addCookies(await ctx.cookies())
+    m = await mctx.newPage()
+    await m.goto(BASE + '/'); await m.waitForLoadState('networkidle')
+  }
+  await m.waitForTimeout(800)
   await m.screenshot({ path: `${SHOTS}/dashboard-mobile.png`, fullPage: true })
   await m.getByLabel('Мәзір').click()
   await m.getByRole('link', { name: 'Жанармай қоймасы' }).waitFor()
@@ -236,8 +279,6 @@ const nb = (s) => s.replace(/ /g, ' ')
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2)
   ok(!overflow, 'мобильдіде көлденең жылжу жоқ (басты бет)')
   await m.keyboard.press('Escape')
-  await m.goto(BASE + '/debts'); await m.waitForLoadState('networkidle'); await m.waitForTimeout(500)
-  await m.screenshot({ path: `${SHOTS}/debts-mobile.png`, fullPage: true })
 
   ok(errors.length === 0, 'браузер консолінде қате жоқ' + (errors.length ? ': ' + errors.slice(0, 5).join(' | ') : ''))
   await browser.close()

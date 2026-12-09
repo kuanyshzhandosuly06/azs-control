@@ -9,6 +9,7 @@ import { downloadJson, exportExcel } from '@/lib/export'
 import { fmtDate, fmtMoney, todayISO } from '@/lib/format'
 import { ACTION_LABEL, KIND_LABEL, TABLE_LABEL } from '@/lib/labels'
 import type { Section } from '@/lib/reports'
+import { mode } from '@/lib/mode'
 
 const num = (s: string) => (s.trim() === '' ? NaN : Number(s.replace(',', '.')))
 
@@ -110,7 +111,7 @@ function Backup() {
   return (
     <Card title="Резервтік көшірме">
       <p className="mb-3 text-sm text-slate-600">Барлық деректерді (сатылым, қойма, қарыз, шығын, тарих) файлға жүктеп алыңыз. Файлды қауіпсіз жерде сақтаңыз — онда құпия қаржылық ақпарат бар.
-        Сонымен қатар Supabase өз тарапынан деректер базасының автоматты көшірмесін жасайды (Supabase Dashboard → Database → Backups).</p>
+        {mode.offline ? 'Деректер осы құрылғының браузерінде сақталады: браузер деректерін тазаласаңыз, олар жойылады, сондықтан көшірмені жиі сақтап тұрыңыз.' : 'Сонымен қатар Supabase өз тарапынан деректер базасының автоматты көшірмесін жасайды (Supabase Dashboard → Database → Backups).'}</p>
       <div className="flex flex-wrap gap-2">
         <button className="btn-dark" disabled={busy} onClick={() => run(async () => { downloadJson(`azs-control-көшірме-${todayISO()}.json`, await get()) }, 'Көшірме жүктелді')}><Icon name="download" className="h-4 w-4" /> JSON көшірме</button>
         <button className="btn-ghost" disabled={busy} onClick={() => run(async () => {
@@ -124,6 +125,19 @@ function Backup() {
           await exportExcel(`azs-control-көшірме-${todayISO()}`, sections)
         }, 'Excel көшірме жүктелді')}><Icon name="download" className="h-4 w-4" /> Excel көшірме</button>
       </div>
+      {mode.importBackup && (
+        <div className="mt-4 border-t border-slate-200 pt-4">
+          <h3 className="mb-1 text-sm font-bold text-navy-800">Көшірмеден қалпына келтіру (басқа құрылғыдан)</h3>
+          <p className="mb-2 text-sm text-slate-600">JSON көшірме файлын таңдасаңыз, осы құрылғыдағы <b>барлық қазіргі деректер ауыстырылады</b>.</p>
+          <input type="file" accept=".json,application/json" className="text-sm" disabled={busy} onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (!f) return
+            if (!window.confirm('Қазіргі барлық деректер жойылып, файлдағы деректермен ауыстырылады. Жалғастырамыз ба?')) return
+            run(async () => { await mode.importBackup!(JSON.parse(await f.text())); window.location.reload(); return true }, 'Деректер қалпына келтірілді')
+          }} />
+        </div>
+      )}
     </Card>
   )
 }

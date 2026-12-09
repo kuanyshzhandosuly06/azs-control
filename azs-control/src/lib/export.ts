@@ -31,6 +31,7 @@ export async function exportExcel(filename: string, sections: Section[]) {
   XLSX.writeFile(wb, `${safeName(filename)}.xlsx`)
 }
 
+export const fontUrls = { regular: '/fonts/DejaVuSans.ttf', bold: '/fonts/DejaVuSans-Bold.ttf' }
 let fontCache: { regular: string; bold: string } | null = null
 async function loadFonts() {
   if (fontCache) return fontCache
@@ -41,7 +42,7 @@ async function loadFonts() {
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
     return btoa(bin)
   }
-  fontCache = { regular: await toB64('/fonts/DejaVuSans.ttf'), bold: await toB64('/fonts/DejaVuSans-Bold.ttf') }
+  fontCache = { regular: await toB64(fontUrls.regular), bold: await toB64(fontUrls.bold) }
   return fontCache
 }
 

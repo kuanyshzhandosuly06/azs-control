@@ -28,6 +28,8 @@ export default function DayReport() {
   const [repay, setRepay] = useState(false)
   const [view, setViewState] = useState<'table' | 'cards'>('cards')
   useEffect(() => { try { const v = localStorage.getItem('azs_dr_view'); if (v === 'cards' || v === 'table') setViewState(v) } catch {} }, [])
+  const [wide, setWide] = useState(true)
+  useEffect(() => { const mq = window.matchMedia('(min-width: 900px)'); const f = () => setWide(mq.matches); f(); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f) }, [])
   const setView = (v: 'table' | 'cards') => { setViewState(v); try { localStorage.setItem('azs_dr_view', v) } catch {} }
   const [adv, setAdv] = useState(false)
   const { busy, run } = useAction()
@@ -70,6 +72,7 @@ export default function DayReport() {
     return { d, p, l, sRaw, pRaw, s, e, lo, hi, swapped, price, liters, sum }
   })
   const touched = rows.filter((r) => r.l.end.trim() !== '')
+  const allEntered = rows.length > 0 && touched.length === rows.length
   const total = round2(touched.reduce((a, r) => a + r.sum, 0))
   const liters = touched.reduce((a, r) => a + (Number.isFinite(r.liters) ? r.liters : 0), 0)
   const cardN = Number.isFinite(num(card)) ? num(card) : 0
@@ -106,11 +109,11 @@ export default function DayReport() {
       <Card title="Күндік есеп">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <div className="w-44"><Field label="Күні"><DateInput className="inp" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field></div>
-          <div className="flex overflow-hidden rounded-xl border border-slate-200 text-sm font-semibold"><button type="button" className={`px-3 py-2 ${view === 'table' ? 'bg-navy-800 text-white' : 'bg-white text-slate-600'}`} onClick={() => setView('table')}>Кесте (тетрадь)</button><button type="button" className={`px-3 py-2 ${view === 'cards' ? 'bg-navy-800 text-white' : 'bg-white text-slate-600'}`} onClick={() => setView('cards')}>Карточкалар</button></div>
+          <div className="hidden overflow-hidden rounded-xl border border-slate-200 text-sm font-semibold min-[900px]:flex"><button type="button" className={`px-3 py-2 ${view === 'table' ? 'bg-navy-800 text-white' : 'bg-white text-slate-600'}`} onClick={() => setView('table')}>Кесте (тетрадь)</button><button type="button" className={`px-3 py-2 ${view === 'cards' ? 'bg-navy-800 text-white' : 'bg-white text-slate-600'}`} onClick={() => setView('cards')}>Карточкалар</button></div>
           {alreadySaved && <div className="flex-1"><Alert tone="info">Бұл күннің есебі сақталған. Түзету үшін алдымен жойып, қайта енгізіңіз. <button className="ml-2 font-semibold text-loss underline" onClick={() => setDelDay(true)}>Күн есебін жою</button></Alert></div>}
         </div>
 
-        {view === 'table' ? (
+        {view === 'table' && wide ? (
           <>
         <div className="overflow-x-auto">
           <table className="tbl text-center">
@@ -151,8 +154,8 @@ export default function DayReport() {
                     </td></>
                   ))}
                   <td className="num min-w-[7rem] text-lg font-extrabold">{fmtMoney(total)}</td>
-                  <td className="min-w-[7rem]"><input inputMode="decimal" aria-label="Kaspi Gold сомасы" placeholder="0" className="inp text-right" value={card} onChange={(e) => setCard(e.target.value)} /></td>
-                  <td className="min-w-[7rem]"><input inputMode="decimal" aria-label="Қарыз сомасы" placeholder="0" className="inp text-right" value={debt} onChange={(e) => setDebt(e.target.value)} /></td>
+                  <td className="min-w-[7rem]"><input inputMode="decimal" aria-label="Kaspi Gold сомасы" disabled={!allEntered} placeholder="0" className="inp text-right" value={card} onChange={(e) => setCard(e.target.value)} /></td>
+                  <td className="min-w-[7rem]"><input inputMode="decimal" aria-label="Қарыз сомасы" disabled={!allEntered} placeholder="0" className="inp text-right" value={debt} onChange={(e) => setDebt(e.target.value)} /></td>
                   <td className={`num min-w-[7rem] text-lg font-extrabold ${cash < 0 ? 'text-loss' : 'text-profit'}`}>{fmtMoney(cash)}</td>
                 </tr>
               )}
@@ -225,12 +228,13 @@ export default function DayReport() {
               <div className="rounded-xl bg-navy-800 p-4 text-white"><div className="text-3xl font-extrabold tabular-nums">{fmtMoney(T)}</div><div className="text-sm text-slate-300">Ортақ касса · {fmtLiters(L)}</div></div>
 
               <div className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">3. Қаншасы Kaspi, қолма-қол, қарыз</div>
+              {!alreadySaved && !allEntered && <div className="mb-2 rounded-lg bg-accent-soft p-2 text-xs text-slate-700">Алдымен барлық колонканың бүгінгі цифрын енгізіңіз. Колонкадан сатылым болмаса, бүгінгі цифрға кешегіні жазыңыз. Сосын Kaspi мен қарыз ашылады.</div>}
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs font-semibold uppercase text-slate-500">Kaspi Gold</div>
-                  {alreadySaved ? <div className="text-xl font-extrabold tabular-nums">{fmtMoney(K)}</div> : <input inputMode="decimal" aria-label="Kaspi Gold сомасы" placeholder="0" className="inp mt-1 text-lg font-bold" value={card} onChange={(e) => setCard(e.target.value)} />}</div>
+                  {alreadySaved ? <div className="text-xl font-extrabold tabular-nums">{fmtMoney(K)}</div> : <input inputMode="decimal" aria-label="Kaspi Gold сомасы" disabled={!allEntered} placeholder="0" className="inp mt-1 text-lg font-bold" value={card} onChange={(e) => setCard(e.target.value)} />}</div>
                 <div className="rounded-xl bg-profit-soft p-3"><div className="text-xs font-semibold uppercase text-slate-500">Қолма-қол {alreadySaved ? '' : '(қалғаны)'}</div><div className={`text-xl font-extrabold tabular-nums ${C < 0 ? 'text-loss' : 'text-profit'}`}>{fmtMoney(C)}</div></div>
                 <div className="rounded-xl bg-loss-soft p-3"><div className="text-xs font-semibold uppercase text-slate-500">Қарыз (аттары кейін)</div>
-                  {alreadySaved ? <div className="text-xl font-extrabold tabular-nums text-loss">{fmtMoney(D)}</div> : <input inputMode="decimal" aria-label="Қарыз сомасы" placeholder="0" className="inp mt-1 text-lg font-bold" value={debt} onChange={(e) => setDebt(e.target.value)} />}</div>
+                  {alreadySaved ? <div className="text-xl font-extrabold tabular-nums text-loss">{fmtMoney(D)}</div> : <input inputMode="decimal" aria-label="Қарыз сомасы" disabled={!allEntered} placeholder="0" className="inp mt-1 text-lg font-bold" value={debt} onChange={(e) => setDebt(e.target.value)} />}</div>
               </div>
             </>
           )
@@ -247,7 +251,7 @@ export default function DayReport() {
         )}
       </Card>
 
-      {view === 'cards' && hist.length > 0 && (
+      {(view === 'cards' || !wide) && hist.length > 0 && (
         <div className="mt-4">
           <Card title="Алдыңғы күндер (тетрадь)">
             <div className="overflow-x-auto">

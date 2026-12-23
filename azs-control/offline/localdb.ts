@@ -3,6 +3,7 @@
 import { PGlite, types } from '@electric-sql/pglite'
 import migration from '../supabase/migrations/0001_init.sql?raw'
 import migration2 from '../supabase/migrations/0002_features.sql?raw'
+import migration3 from '../supabase/migrations/0003_debt_batch.sql?raw'
 import wasmB64 from './generated/pglite.wasm.gz.b64?raw'
 import dataB64 from './generated/pglite.data.gz.b64?raw'
 import initdbB64 from './generated/initdb.wasm.gz.b64?raw'
@@ -62,6 +63,8 @@ async function boot(): Promise<PGlite> {
   // Бұрыннан бар деректерге жаңа миграцияны қолдану
   const has2 = await db.query<{ r: string | null }>(`select to_regclass('public.app_settings') as r`)
   if (!has2.rows[0].r) await db.exec(migration2)
+  const has3 = await db.query<{ r: string | null }>(`select to_regprocedure('public.cash_balance(date)') as r`)
+  if (!has3.rows[0].r) await db.exec(migration3)
   mode.offline = true
   mode.importBackup = importBackup
   return db

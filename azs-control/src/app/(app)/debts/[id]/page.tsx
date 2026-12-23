@@ -22,6 +22,7 @@ export default function CustomerCard() {
   const [pay, setPay] = useState<{ mode: 'full' | 'part'; amount: string; method: 'cash' | 'card'; date: string; note: string } | null>(null)
   const [edit, setEdit] = useState<{ name: string; phone: string; car: string } | null>(null)
   const [delPay, setDelPay] = useState<string | null>(null)
+  const [delDebt, setDelDebt] = useState<string | null>(null)
   const { busy, run } = useAction()
   const toast = useToast()
 
@@ -37,7 +38,7 @@ export default function CustomerCard() {
     if (!c.data) throw new Error('Клиент табылмады')
     const cust = { ...c.data, total_debt: Number(c.data.total_debt), total_paid: Number(c.data.total_paid), balance: Number(c.data.balance), liters: Number(c.data.liters) } as DebtRow
     const ledger = buildLedger(
-      (d.data as any[]).map((x) => ({ id: x.id, debt_date: x.debt_date, product_name: x.products?.name ?? '', liters: Number(x.liters), amount: Number(x.amount), created_at: x.created_at })),
+      (d.data as any[]).map((x) => ({ id: x.id, debt_date: x.debt_date, product_name: x.sale_id ? (x.products?.name ?? '') : 'Бұрынғы қарыз', manual: !x.sale_id, liters: Number(x.liters), amount: Number(x.amount), created_at: x.created_at })),
       (p.data as any[]).map((x) => ({ id: x.id, paid_at: x.paid_at, amount: Number(x.amount), method: x.method, note: x.note, created_at: x.created_at })),
     )
     return { cust, ledger }
@@ -93,7 +94,7 @@ export default function CustomerCard() {
                     <td className="num text-loss">{e.kind === 'debt' ? fmtMoney(e.amount) : ''}</td>
                     <td className="num text-profit">{e.kind === 'payment' ? fmtMoney(e.amount) : ''}</td>
                     <td className="num font-bold">{fmtMoney(e.running)}</td>
-                    <td className="whitespace-nowrap text-right">{e.kind === 'payment' && <>
+                    <td className="whitespace-nowrap text-right">{e.kind === 'debt' && e.manual && <button className="btn-ghost btn-sm text-loss" onClick={() => setDelDebt(e.id)} aria-label="Бұрынғы қарызды жою"><Icon name="trash" className="h-4 w-4" /></button>}{e.kind === 'payment' && <>
                       <button className="btn-ghost btn-sm" onClick={() => exportReceipt(`Чек_${cust.full_name}_${e.date}`, 'Қарыз төлемі', [['Клиент', cust.full_name], ['Күні', fmtDate(e.date)], ['Төлем түрі', REPAY_LABEL[e.method as 'cash' | 'card'] ?? ''], ['Қалған қарыз', fmtMoney(e.running)]], ['Төленді', fmtMoney(e.amount)]).catch(() => toast('err', 'Чек жасау мүмкін болмады'))}>Чек</button>{' '}
                       <button className="btn-ghost btn-sm text-loss" onClick={() => setDelPay(e.id)} aria-label="Төлемді жою"><Icon name="trash" className="h-4 w-4" /></button></>}</td>
                   </tr>
@@ -153,6 +154,9 @@ export default function CustomerCard() {
           </form>
         </Modal>
       )}
+
+      <Confirm open={!!delDebt} busy={busy} title="Бұрынғы қарызды жою" text="Бұл қолмен енгізілген қарыз жолы жойылады." onNo={() => setDelDebt(null)}
+        onYes={async () => { if (!delDebt) return; const r = await run(() => rpc('delete_manual_debt', { p_id: delDebt }), 'Қарыз жойылды'); if (r !== undefined) { setDelDebt(null); reload() } }} />
 
       <Confirm open={!!delPay} busy={busy} title="Төлемді жою" text="Бұл төлем жойылып, қарыз қайта көбейеді. Кассадағы түсім де алынады." onNo={() => setDelPay(null)}
         onYes={async () => { if (!delPay) return; const r = await run(() => rpc('delete_debt_payment', { p_id: delPay }), 'Төлем жойылды'); if (r !== undefined) { setDelPay(null); reload() } }} />

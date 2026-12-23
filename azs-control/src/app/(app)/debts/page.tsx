@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { PageHeader, Card, Modal, Field, Stat, Loading, ErrorBox, Empty, Chip, Tabs } from '@/components/ui'
 import Icon from '@/components/Icon'
 import { useAction, useData, useToast } from '@/lib/hooks'
-import { getCustomerBalances } from '@/lib/api'
+import { getCustomerBalances, getProducts } from '@/lib/api'
+import DebtBatch from '@/components/DebtBatch'
 import { sb } from '@/lib/supabase/client'
 import { debtAgeDays, debtStatus, searchCustomers, sortCustomers, type DebtSort } from '@/lib/calc'
 import { getSettings } from '@/lib/settings'
@@ -18,10 +19,11 @@ export default function DebtsPage() {
   const [sort, setSort] = useState<DebtSort>('balance')
   const [onlyDebt, setOnlyDebt] = useState(true)
   const [onlyOverdue, setOnlyOverdue] = useState(false)
+  const [batch, setBatch] = useState(false)
   const [add, setAdd] = useState<{ name: string; phone: string; car: string } | null>(null)
   const { busy, run } = useAction()
   const toast = useToast()
-  const { data, error, loading, reload } = useData(async () => ({ rows: await getCustomerBalances(), cfg: await getSettings() }))
+  const { data, error, loading, reload } = useData(async () => ({ rows: await getCustomerBalances(), cfg: await getSettings(), products: await getProducts() }))
   const today = todayISO()
 
   const rows = useMemo(() => {
@@ -55,7 +57,8 @@ export default function DebtsPage() {
       <PageHeader title="Қарыздар" subtitle="Әр адамға жеке есепшот. Қарыз «Сатылым енгізу» арқылы қарызға сатқанда автоматты жазылады">
         <button className="btn-ghost" onClick={() => exportExcel(`Қарыздар_${todayISO()}`, [section()]).catch(() => toast('err', 'Excel жасау мүмкін болмады'))}><Icon name="download" className="h-4 w-4" /> Excel</button>
         <button className="btn-ghost" onClick={() => exportPdf(`Қарыздар_${todayISO()}`, 'Қарыздар тізімі', `Барлық қалған қарыз: ${fmtMoney(totalDebt)}`, [section()], { landscape: true }).catch(() => toast('err', 'PDF жасау мүмкін болмады'))}><Icon name="download" className="h-4 w-4" /> PDF</button>
-        <button className="btn-primary" onClick={() => setAdd({ name: '', phone: '', car: '' })}>+ Жаңа клиент</button>
+        <button className="btn-ghost" onClick={() => setAdd({ name: '', phone: '', car: '' })}>+ Жаңа клиент</button>
+        <button className="btn-primary" onClick={() => setBatch(true)}>+ Бірнеше адамға қарыз</button>
       </PageHeader>
 
       <div className="relative mb-4">
@@ -104,6 +107,8 @@ export default function DebtsPage() {
           </>
         )}
       </Card>
+
+      {batch && <DebtBatch customers={all} products={data.products} onClose={() => setBatch(false)} onDone={() => { setBatch(false); reload() }} />}
 
       {add && (
         <Modal open title="Жаңа клиент" onClose={() => setAdd(null)}>

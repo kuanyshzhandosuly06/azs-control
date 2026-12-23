@@ -102,16 +102,16 @@ export function sortCustomers(rows: DebtRow[], by: DebtSort): DebtRow[] {
 
 export type LedgerEntry = {
   date: string; kind: 'debt' | 'payment'; productName?: string; liters?: number
-  amount: number; method?: string; note?: string | null; id: string; running: number; createdAt?: string
+  amount: number; method?: string; note?: string | null; id: string; running: number; createdAt?: string; manual?: boolean
 }
 
 /** Адамның қарыз тарихы: хронологиялық, жүргізілген қалдықпен */
 export function buildLedger(
-  debts: { id: string; debt_date: string; product_name: string; liters: number; amount: number; created_at?: string }[],
+  debts: { id: string; debt_date: string; product_name: string; liters: number; amount: number; created_at?: string; manual?: boolean }[],
   payments: { id: string; paid_at: string; amount: number; method: string; note?: string | null; created_at?: string }[],
 ): LedgerEntry[] {
   const all: Omit<LedgerEntry, 'running'>[] = [
-    ...debts.map((d) => ({ id: d.id, date: d.debt_date, kind: 'debt' as const, productName: d.product_name, liters: d.liters, amount: d.amount, createdAt: d.created_at })),
+    ...debts.map((d) => ({ id: d.id, date: d.debt_date, kind: 'debt' as const, productName: d.product_name, liters: d.liters, amount: d.amount, createdAt: d.created_at, manual: d.manual })),
     ...payments.map((p) => ({ id: p.id, date: p.paid_at, kind: 'payment' as const, amount: p.amount, method: p.method, note: p.note, createdAt: p.created_at })),
   ]
   all.sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || (a.kind === 'debt' ? -1 : 1))

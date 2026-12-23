@@ -97,8 +97,8 @@ function SalesInner() {
 
   return (
     <>
-      <PageHeader title="Сатылым енгізу" subtitle="Сатылымды қолмен тіркеу, өзгерту және жою">
-        <button className="btn-primary" onClick={() => setForm(blank())}>+ Жаңа сатылым</button>
+      <PageHeader title="Сатылым" subtitle="Төмендегі күндік есепті толтырыңыз: барлық колонка, ортақ касса, Kaspi, қолма-қол, қарыз">
+        <button className="btn-ghost" onClick={() => setForm(blank())}>+ Жаңа сатылым (бір сатылым, май)</button>
       </PageHeader>
 
       <div className="mb-6"><DayReport /></div>

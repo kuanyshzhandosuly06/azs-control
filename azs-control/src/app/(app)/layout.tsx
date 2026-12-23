@@ -9,7 +9,7 @@ import { Loading } from '@/components/ui'
 
 const NAV = [
   { href: '/', label: 'Басты бет', icon: 'home' },
-  { href: '/sales', label: 'Сатылым енгізу', icon: 'plus' },
+  { href: '/sales', label: 'Сатылым', icon: 'plus' },
   { href: '/dispensers', label: 'Колонкалар', icon: 'pump' },
   { href: '/inventory', label: 'Жанармай қоймасы', icon: 'box' },
   { href: '/purchases', label: 'Жанармай сатып алу', icon: 'truck' },

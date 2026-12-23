@@ -17,7 +17,6 @@ const NAV = [
   { href: '/income', label: 'Кірістер', icon: 'up' },
   { href: '/expenses', label: 'Шығындар', icon: 'down' },
   { href: '/debts', label: 'Қарыздар', icon: 'users' },
-  { href: '/day-report', label: 'Күндік есеп', icon: 'report' },
   { href: '/shifts', label: 'Ауысымдар', icon: 'users' },
   { href: '/finance', label: 'Қаржылық есеп', icon: 'wallet' },
   { href: '/analytics', label: 'Талдау', icon: 'up' },

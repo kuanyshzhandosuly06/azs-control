@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { PageHeader, Card, Modal, Field, Alert, Loading, ErrorBox, Empty, Chip, Confirm } from '@/components/ui'
 import Icon from '@/components/Icon'
+import DayReport from '@/components/DayReport'
 import { useAction, useData } from '@/lib/hooks'
 import { exportReceipt } from '@/lib/export'
 import { getCustomerBalances, getDispensers, getInventory, getProducts, rpc } from '@/lib/api'
@@ -99,7 +100,9 @@ function SalesInner() {
         <button className="btn-primary" onClick={() => setForm(blank())}>+ Жаңа сатылым</button>
       </PageHeader>
 
-      <Card>
+      <div className="mb-6"><DayReport /></div>
+
+      <Card title="Сатылымдар тізімі">
         <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Field label="Басталу күні"><DateInput className="inp" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="Аяқталу күні"><DateInput className="inp" value={to} onChange={(e) => setTo(e.target.value)} /></Field>

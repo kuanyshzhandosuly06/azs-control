@@ -1,0 +1,203 @@
+'use client'
+import { useState } from 'react'
+import { Card, Field, Loading, ErrorBox, Alert, Confirm } from '@/components/ui'
+import { DateInput } from '@/components/DateInput'
+import { useAction, useData } from '@/lib/hooks'
+import { getCustomerBalances, getDispensers, getProducts, getSeries, rpc } from '@/lib/api'
+import { sb } from '@/lib/supabase/client'
+import { fmtDate, fmtLiters, fmtMoney, round2, todayISO } from '@/lib/format'
+
+const num = (s: string | undefined) => (s == null || s.trim() === '' ? NaN : Number(s.replace(',', '.')))
+const addDays = (iso: string, d: number) => { const t = new Date(iso + 'T12:00:00'); t.setDate(t.getDate() + d); return t.toISOString().slice(0, 10) }
+type Line = { start?: string; end: string; price?: string }
+type Named = { id: string; name: string; amount: number }
+
+/** Тетрадь сияқты күндік есеп: әр колонканың кешегі/бүгінгі цифры → литр → сома → Kaspi Gold / қарыз / қолма-қол */
+export default function DayReport() {
+  const [date, setDate] = useState(todayISO())
+  const [lines, setLines] = useState<Record<string, Line>>({})
+  const [card, setCard] = useState('')
+  const [debt, setDebt] = useState('')
+  const [nm, setNm] = useState('')
+  const [amt, setAmt] = useState('')
+  const [delDay, setDelDay] = useState(false)
+  const { busy, run } = useAction()
+
+  const { data, error, loading, reload } = useData(async () => {
+    const from = addDays(date, -40)
+    const [dispensers, products, rd, series, unnamed, named, customers] = await Promise.all([
+      getDispensers(), getProducts(),
+      sb().from('dispenser_readings').select('*').gte('reading_date', from).order('reading_date', { ascending: true }).order('created_at', { ascending: true }),
+      getSeries(from, addDays(date, 0), 'day'),
+      rpc<{ day: string; amount: number }[]>('unnamed_debt_days').catch(() => []),
+      sb().from('customer_debts').select('id, amount, debt_date, note, customers(full_name)').eq('debt_date', date).eq('note', 'Күндік есептен бөлінді'),
+      getCustomerBalances(),
+    ])
+    if (rd.error) throw new Error(rd.error.message)
+    const readings = (rd.data as any[]).map((r) => ({ dispenser_id: r.dispenser_id as string, date: String(r.reading_date).slice(0, 10), start: Number(r.start_reading), end: Number(r.end_reading), liters: Number(r.liters) }))
+    const namedRows: Named[] = ((named.data as any[]) ?? []).map((r) => ({ id: r.id, name: r.customers?.full_name ?? '', amount: Number(r.amount) }))
+    return { dispensers: dispensers.filter((d) => d.is_active), products, readings, series, unnamed, namedRows, customers }
+  }, [date])
+  if (loading && !data) return <Loading />
+  if (error || !data) return <ErrorBox error={error ?? 'Қате'} retry={reload} />
+  const { dispensers, products, readings, series, unnamed, namedRows, customers } = data
+
+  const dayReadings = readings.filter((r) => r.date === date)
+  const alreadySaved = dayReadings.length > 0
+  const rows = dispensers.map((d) => {
+    const p = products.find((x) => x.id === d.product_id)
+    const prev = [...readings].reverse().find((r) => r.dispenser_id === d.id && r.date < date)
+    const startDefault = prev ? prev.end : Number(d.meter_start)
+    const l = lines[d.id] ?? { end: '' }
+    const sRaw = l.start ?? String(startDefault)
+    const pRaw = l.price ?? (p?.sell_price ? String(p.sell_price) : '')
+    const s = num(sRaw), e = num(l.end), price = num(pRaw)
+    const liters = Number.isFinite(s) && Number.isFinite(e) ? Math.round((e - s) * 1000) / 1000 : NaN
+    const sum = Number.isFinite(liters) && liters > 0 && Number.isFinite(price) ? round2(liters * price) : 0
+    return { d, p, l, sRaw, pRaw, s, e, price, liters, sum }
+  })
+  const touched = rows.filter((r) => r.l.end.trim() !== '')
+  const total = round2(touched.reduce((a, r) => a + r.sum, 0))
+  const liters = touched.reduce((a, r) => a + (Number.isFinite(r.liters) ? r.liters : 0), 0)
+  const cardN = Number.isFinite(num(card)) ? num(card) : 0
+  const debtN = Number.isFinite(num(debt)) ? num(debt) : 0
+  const cash = round2(total - cardN - debtN)
+  const errs: string[] = []
+  touched.forEach((r) => {
+    if (!Number.isFinite(r.s)) errs.push(`${r.d.name}: кешегі цифрды енгізіңіз`)
+    else if (r.e < r.s) errs.push(`${r.d.name}: бүгінгі цифр кешегіден кем болмауы керек`)
+    else if (r.liters > 0 && !(r.price > 0)) errs.push(`${r.d.name}: бір литр бағасын енгізіңіз`)
+  })
+  if (total > 0 && cash < 0) errs.push('Kaspi Gold мен қарыздың қосындысы жалпы сомадан артық болмауы керек')
+  const canSave = !alreadySaved && touched.length > 0 && total > 0 && errs.length === 0
+
+  const upd = (id: string, patch: Partial<Line>) => setLines({ ...lines, [id]: { ...(lines[id] ?? { end: '' }), ...patch } })
+
+  // Тарих: күндер бойынша (тетрадьтағыдай)
+  const dates = Array.from(new Set(readings.map((r) => r.date))).filter((x) => x < date).slice(-6)
+  const hist = dates.map((day) => {
+    const sp = series.find((x) => x.bucket === day)
+    return { day, sp, per: dispensers.map((d) => { const r = [...readings].reverse().find((x) => x.dispenser_id === d.id && x.date === day); return r ? { end: r.end, liters: readings.filter((x) => x.dispenser_id === d.id && x.date === day).reduce((a, x) => a + x.liters, 0) } : null }) }
+  })
+
+  // Қарыз аттары (таңдалған күн үшін)
+  const un = unnamed.find((u) => String(u.day).slice(0, 10) === date)
+  const unnamedLeft = un ? Number(un.amount) : 0
+  const namedSum = round2(namedRows.reduce((a, r) => a + r.amount, 0))
+  const dayDebt = round2(unnamedLeft + namedSum)
+  const known = customers.filter((c) => c.full_name !== 'Аты жазылмаған қарыз')
+  const amtN = Number.isFinite(num(amt)) ? num(amt) : 0
+
+  return (
+    <>
+      <Card title="Күндік есеп (колонка цифрлары бойынша)">
+        <div className="mb-3 flex flex-wrap items-end gap-3">
+          <div className="w-44"><Field label="Күні"><DateInput className="inp" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field></div>
+          {alreadySaved && <div className="flex-1"><Alert tone="info">Бұл күннің есебі сақталған. Түзету үшін алдымен жойып, қайта енгізіңіз. <button className="ml-2 font-semibold text-loss underline" onClick={() => setDelDay(true)}>Күн есебін жою</button></Alert></div>}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="tbl text-center">
+            <thead>
+              <tr>
+                <th rowSpan={2} className="text-left">Күні</th>
+                {dispensers.map((d) => <th key={d.id} colSpan={2}>{d.name}<div className="text-xs font-semibold text-accent-dark">{products.find((p) => p.id === d.product_id)?.name}</div></th>)}
+                <th rowSpan={2} className="num">Ортақ касса</th><th rowSpan={2} className="num">Kaspi Gold</th><th rowSpan={2} className="num">Қарыз</th><th rowSpan={2} className="num">Қолма-қол</th>
+              </tr>
+              <tr>{dispensers.map((d) => <><th key={d.id + 'a'} className="text-xs">Цифр</th><th key={d.id + 'b'} className="text-xs">Литр</th></>)}</tr>
+            </thead>
+            <tbody>
+              {hist.map((h) => (
+                <tr key={h.day} className="text-slate-600">
+                  <td className="whitespace-nowrap text-left">{fmtDate(h.day)}</td>
+                  {h.per.map((x, i) => <><td key={i + 'a'} className="tabular-nums">{x ? fmtLiters(x.end).replace(' л', '') : '—'}</td><td key={i + 'b'} className="tabular-nums">{x ? fmtLiters(x.liters).replace(' л', '') : '—'}</td></>)}
+                  <td className="num font-semibold">{h.sp ? fmtMoney(h.sp.revenue) : '—'}</td><td className="num">{h.sp ? fmtMoney(h.sp.card) : '—'}</td><td className="num text-loss">{h.sp ? fmtMoney(h.sp.debt_sales) : '—'}</td><td className="num">{h.sp ? fmtMoney(h.sp.cash) : '—'}</td>
+                </tr>
+              ))}
+              {alreadySaved ? (
+                <tr className="bg-profit-soft font-semibold">
+                  <td className="whitespace-nowrap text-left">{fmtDate(date)}</td>
+                  {dispensers.map((d) => { const rs = dayReadings.filter((r) => r.dispenser_id === d.id); const end = rs.length ? rs[rs.length - 1].end : null; return <><td key={d.id + 'a'} className="tabular-nums">{end == null ? '—' : fmtLiters(end).replace(' л', '')}</td><td key={d.id + 'b'} className="tabular-nums">{fmtLiters(rs.reduce((a, r) => a + r.liters, 0)).replace(' л', '')}</td></> })}
+                  {(() => { const sp = series.find((x) => x.bucket === date); return <><td className="num">{sp ? fmtMoney(sp.revenue) : '—'}</td><td className="num">{sp ? fmtMoney(sp.card) : '—'}</td><td className="num text-loss">{sp ? fmtMoney(sp.debt_sales) : '—'}</td><td className="num">{sp ? fmtMoney(sp.cash) : '—'}</td></> })()}
+                </tr>
+              ) : (
+                <tr className="bg-accent-soft/60 align-top">
+                  <td className="whitespace-nowrap text-left font-bold">{fmtDate(date)}</td>
+                  {rows.map(({ d, p, l, sRaw, pRaw, liters: lt, sum }) => (
+                    <><td key={d.id + 'a'} className="min-w-[8.5rem]">
+                      <input inputMode="decimal" aria-label={`${d.name} кешегі цифр`} className="inp mb-1 !py-1 text-center text-xs text-slate-500" value={sRaw} onChange={(e) => upd(d.id, { start: e.target.value })} />
+                      <input inputMode="decimal" aria-label={`${d.name} бүгінгі цифр`} placeholder="бүгін" className="inp !py-1.5 text-center font-bold" value={l.end} onChange={(e) => upd(d.id, { end: e.target.value })} />
+                    </td>
+                    <td key={d.id + 'b'} className="min-w-[6rem]">
+                      <div className="font-bold tabular-nums">{Number.isFinite(lt) && l.end.trim() ? fmtLiters(lt).replace(' л', '') : '—'}</div>
+                      <input inputMode="decimal" aria-label={`${d.name} бағасы`} className="inp mt-1 !py-1 text-center text-xs" title="Бір литр бағасы" value={pRaw} onChange={(e) => upd(d.id, { price: e.target.value })} />
+                      <div className="mt-1 text-xs tabular-nums text-slate-600">{sum > 0 ? fmtMoney(sum) : ''}</div>
+                    </td></>
+                  ))}
+                  <td className="num min-w-[7rem] text-lg font-extrabold">{fmtMoney(total)}</td>
+                  <td className="min-w-[7rem]"><input inputMode="decimal" aria-label="Kaspi Gold сомасы" placeholder="0" className="inp text-right" value={card} onChange={(e) => setCard(e.target.value)} /></td>
+                  <td className="min-w-[7rem]"><input inputMode="decimal" aria-label="Қарыз сомасы" placeholder="0" className="inp text-right" value={debt} onChange={(e) => setDebt(e.target.value)} /></td>
+                  <td className={`num min-w-[7rem] text-lg font-extrabold ${cash < 0 ? 'text-loss' : 'text-profit'}`}>{fmtMoney(cash)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {!alreadySaved && (
+          <div className="mt-4 grid gap-3 lg:grid-cols-5">
+            <div className="rounded-xl bg-navy-800 p-4 text-white lg:col-span-2"><div className="text-xs uppercase tracking-wide text-slate-300">Ортақ касса (барлық колонка)</div><div className="text-3xl font-extrabold tabular-nums">{fmtMoney(total)}</div><div className="text-sm text-slate-300">{fmtLiters(liters)}</div></div>
+            <div className="rounded-xl bg-slate-50 p-4"><div className="text-xs font-semibold uppercase text-slate-500">Kaspi Gold</div><div className="text-xl font-extrabold tabular-nums">{fmtMoney(cardN)}</div></div>
+            <div className="rounded-xl bg-loss-soft p-4"><div className="text-xs font-semibold uppercase text-slate-500">Қарыз</div><div className="text-xl font-extrabold tabular-nums text-loss">{fmtMoney(debtN)}</div></div>
+            <div className="rounded-xl bg-profit-soft p-4"><div className="text-xs font-semibold uppercase text-slate-500">Қолма-қол</div><div className={`text-xl font-extrabold tabular-nums ${cash < 0 ? 'text-loss' : 'text-profit'}`}>{fmtMoney(cash)}</div></div>
+          </div>
+        )}
+        {errs.length > 0 && <div className="mt-3 space-y-1">{errs.map((e) => <Alert key={e} tone="warn">{e}</Alert>)}</div>}
+        {!alreadySaved && (
+          <button className="btn-primary mt-4 w-full sm:w-auto" disabled={busy || !canSave} onClick={async () => {
+            const payload = touched.map((r) => ({ dispenser_id: r.d.id, start: r.s, end: r.e, price: r.price > 0 ? r.price : null }))
+            const res = await run(() => rpc('save_day_report', { p_date: date, p_readings: payload, p_card: cardN, p_debt: debtN, p_note: null }), 'Күндік есеп сақталды')
+            if (res !== undefined) { setLines({}); setCard(''); setDebt(''); reload() }
+          }}>{busy ? 'Күтіңіз…' : 'Күндік есепті сақтау'}</button>
+        )}
+      </Card>
+
+      {dayDebt > 0 && (
+        <div className="mt-4">
+          <Card title={`Қарыз алған адамдар — ${fmtDate(date)}`}>
+            <div className="mb-3 grid grid-cols-3 gap-2 text-sm">
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Күннің жалпы қарызы</div><b className="text-lg text-loss">{fmtMoney(dayDebt)}</b></div>
+              <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-500">Аты жазылған</div><b className="text-lg">{fmtMoney(namedSum)}</b></div>
+              <div className="rounded-xl bg-accent-soft p-3"><div className="text-xs text-slate-500">Аты жазылмаған (қалды)</div><b className="text-lg">{fmtMoney(unnamedLeft)}</b></div>
+            </div>
+            {namedRows.length > 0 && (
+              <ul className="mb-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {namedRows.map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2"><span className="font-medium">{r.name}</span><span className="flex items-center gap-2"><b className="tabular-nums">{fmtMoney(r.amount)}</b>
+                    <button className="btn-ghost btn-sm text-loss" aria-label="Жолды алып тастау" onClick={async () => { const x = await run(() => rpc('unassign_unnamed_debt', { p_id: r.id }), 'Жалпы қарызға қайтарылды'); if (x !== undefined) reload() }}>✕</button></span></li>
+                ))}
+              </ul>
+            )}
+            {unnamedLeft > 0 ? (
+              <form className="grid grid-cols-5 gap-2" onSubmit={async (e) => {
+                e.preventDefault()
+                const hit = known.filter((c) => c.full_name.trim().toLowerCase() === nm.trim().toLowerCase())
+                const x = await run(() => rpc('assign_unnamed_debt', { p_date: date, p_rows: [{ name: nm.trim(), customer_id: hit.length === 1 ? hit[0].id : null, amount: amtN }] }), 'Қарыз жазылды')
+                if (x !== undefined) { setNm(''); setAmt(''); reload() }
+              }}>
+                <datalist id="dr-names">{known.map((c) => <option key={c.id} value={c.full_name} />)}</datalist>
+                <input className="inp col-span-3" list="dr-names" placeholder="Кім алды (аты-жөні)" aria-label="Қарыз алған адам" value={nm} onChange={(e) => setNm(e.target.value)} />
+                <input inputMode="decimal" className="inp col-span-1" placeholder="Сома" aria-label="Қарыз сомасы адамға" value={amt} onChange={(e) => setAmt(e.target.value)} />
+                <button className="btn-primary" disabled={busy || !nm.trim() || amtN <= 0 || amtN > unnamedLeft}>Қосу</button>
+              </form>
+            ) : <Alert tone="ok">Күннің барлық қарызы аттарымен жазылды.</Alert>}
+            {unnamedLeft > 0 && <p className="mt-2 text-xs text-slate-500">Бір-бірден қосыңыз: адамның аты мен сомасы. Қалғанын кейін жаза беруге болады.</p>}
+          </Card>
+        </div>
+      )}
+
+      <Confirm open={delDay} busy={busy} title="Күндік есепті жою" text={`${fmtDate(date)} күнгі есептегіш көрсеткіштері, сатылымдар және бөлінген қарыздар жойылады. Қойма мен касса қайта есептеледі.`} onNo={() => setDelDay(false)}
+        onYes={async () => { const x = await run(() => rpc('delete_day_report', { p_date: date }), 'Күндік есеп жойылды'); setDelDay(false); if (x !== undefined) reload() }} />
+    </>
+  )
+}

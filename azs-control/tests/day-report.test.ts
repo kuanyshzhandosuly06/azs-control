@@ -76,3 +76,35 @@ describe('Колонка көрсеткіштері бойынша күндік 
     await expect(as(db, STRANGER, `select save_day_report('2026-12-15', $1::jsonb, 0, 0, null)`, [JSON.stringify([rd(1, 550, 560)])])).rejects.toThrow()
   })
 })
+
+describe('Күндік есеп v2: үлесті бөлу, қайтару, жою', () => {
+  it('Kaspi мен қарыз колонкаларға үлесіне қарай бөлінеді', async () => {
+    await q(`select save_day_report('2026-12-20', $1::jsonb, 6000, 3000, null)`, [JSON.stringify([rd(0, 1130, 1140), rd(1, 550, 560), rd(2, 215.5, 225.5)])])
+    // әр колонка 3000 ₸ → әрқайсысына: Kaspi 2000, қарыз 1000, нал 0
+    const rows = await q(`select s.total, p.method, p.amount from sales s join sale_payments p on p.sale_id = s.id where s.sale_date='2026-12-20' order by p.method`)
+    const by = (m: string) => rows.filter((x: any) => x.method === m).map((x: any) => num(x.amount))
+    expect(by('card')).toEqual([2000, 2000, 2000])
+    expect(by('debt')).toEqual([1000, 1000, 1000])
+    expect(by('cash').length).toBe(0)
+  })
+  it('аты жазылған қарызды қайтадан жалпы қарызға қайтаруға болады', async () => {
+    await q(`select assign_unnamed_debt('2026-12-20', $1::jsonb)`, [JSON.stringify([{ name: 'Жанар', amount: 2000 }])])
+    expect(num((await q('select unnamed_debt_days() as d'))[0].d.find((x: any) => String(x.day).startsWith('2026-12-20')).amount)).toBe(1000)
+    const id = (await q(`select d.id from customer_debts d join customers c on c.id=d.customer_id where c.full_name='Жанар'`))[0].id
+    await q('select unassign_unnamed_debt($1)', [id])
+    expect(num((await q('select unnamed_debt_days() as d'))[0].d.find((x: any) => String(x.day).startsWith('2026-12-20')).amount)).toBe(3000)
+    expect(num((await q(`select balance from customer_balances where full_name='Жанар'`))[0].balance)).toBe(0)
+  })
+  it('күндік есепті жоюға болады: есептегіш, қойма, қарыз, касса қайтады', async () => {
+    await q(`select assign_unnamed_debt('2026-12-20', $1::jsonb)`, [JSON.stringify([{ name: 'Жанар', amount: 500 }])])
+    const stockBefore = num((await q('select balance from inventory where product_id=$1', [disp[0].product_id]))[0].balance)
+    const n = (await q(`select delete_day_report('2026-12-20') as n`))[0].n
+    expect(Number(n)).toBe(3)
+    expect(num((await q('select meter_last from dispensers where id=$1', [disp[0].id]))[0].meter_last)).toBe(1120)
+    expect(num((await q('select balance from inventory where product_id=$1', [disp[0].product_id]))[0].balance)).toBe(stockBefore + 10)
+    expect((await q('select unnamed_debt_days() as d'))[0].d.filter((x: any) => String(x.day).startsWith('2026-12-20')).length).toBe(0)
+    expect(num((await q(`select balance from customer_balances where full_name='Жанар'`))[0].balance)).toBe(0)
+    // қайта жазуға болады
+    await q(`select save_day_report('2026-12-20', $1::jsonb, 0, 0, null)`, [JSON.stringify([rd(0, 1120, 1140)])])
+  })
+})

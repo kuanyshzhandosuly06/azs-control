@@ -297,7 +297,7 @@ const nb = (s) => s.replace(/ /g, ' ')
   await page.waitForTimeout(800)
   ok(nb(await body()).includes('Қонақ Сдача') && nb(await body()).includes('700 ₸ артық'), 'сдача: клиент карточкасында артық ақша көрінеді')
   await go('/'); await page.waitForTimeout(800)
-  ok((await body()).includes('Ортақ касса'), 'басты бетте ортақ касса көрінеді')
+  ok((await body()).toLowerCase().includes('ортақ касса'), 'басты бетте ортақ касса көрінеді')
 
   // ---------- 10c. Күндік есеп (есептегіш бойынша) ----------
   await go('/day-report'); await page.waitForTimeout(800)

@@ -68,6 +68,16 @@ export default function DebtsPage() {
         <button className="btn-primary" onClick={() => setBatch(true)}>+ Бірнеше адамға қарыз</button>
       </PageHeader>
 
+      {data.unnamed.length > 0 && (
+        <div className="mb-4 rounded-2xl border border-accent/40 bg-accent-soft p-4">
+          <div className="font-bold text-navy-800">Аты жазылмаған қарыз бар</div>
+          <div className="mt-1 text-sm text-slate-600">Күндік есепте жалпы қарыз ретінде жазылған. Қай адам қанша алғанын осы жерден бөліп жазыңыз.</div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {data.unnamed.map((u) => <button key={u.day} className="btn-primary btn-sm" onClick={() => setAsg({ day: String(u.day).slice(0, 10), amount: Number(u.amount) })}>{fmtDate(String(u.day).slice(0, 10))} · {fmtMoney(Number(u.amount))} — аттарын жазу</button>)}
+          </div>
+        </div>
+      )}
+
       <div className="relative mb-4">
         <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-slate-400" />
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} type="search"

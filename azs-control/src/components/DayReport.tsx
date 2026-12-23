@@ -26,7 +26,7 @@ export default function DayReport() {
   const [amt, setAmt] = useState('')
   const [delDay, setDelDay] = useState(false)
   const [repay, setRepay] = useState(false)
-  const [view, setViewState] = useState<'table' | 'cards'>('table')
+  const [view, setViewState] = useState<'table' | 'cards'>('cards')
   useEffect(() => { try { const v = localStorage.getItem('azs_dr_view'); if (v === 'cards' || v === 'table') setViewState(v) } catch {} }, [])
   const setView = (v: 'table' | 'cards') => { setViewState(v); try { localStorage.setItem('azs_dr_view', v) } catch {} }
   const [adv, setAdv] = useState(false)

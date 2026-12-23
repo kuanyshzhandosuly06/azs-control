@@ -9,6 +9,7 @@ import { fmtDate, fmtLiters, fmtMoney, round2, todayISO } from '@/lib/format'
 
 const num = (s: string | undefined) => (s == null || s.trim() === '' ? NaN : Number(s.replace(',', '.')))
 const addDays = (iso: string, d: number) => { const t = new Date(iso + 'T12:00:00'); t.setDate(t.getDate() + d); return t.toISOString().slice(0, 10) }
+const nf = (x: number) => x.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
 type Line = { start?: string; end: string; price?: string }
 type Named = { id: string; name: string; amount: number }
 
@@ -47,16 +48,14 @@ export default function DayReport() {
   const rows = dispensers.map((d) => {
     const p = products.find((x) => x.id === d.product_id)
     const prev = [...readings].reverse().find((r) => r.dispenser_id === d.id && r.date < date)
-    const startDefault = prev ? prev.end : Number(d.meter_start)
+    const startDefault = prev ? String(prev.end) : Number(d.meter_start) > 0 ? String(d.meter_start) : ''
     const l = lines[d.id] ?? { end: '' }
-    const sRaw = l.start ?? String(startDefault)
+    const sRaw = l.start ?? startDefault
     const pRaw = l.price ?? (p?.sell_price ? String(p.sell_price) : '')
     const s = num(sRaw), e = num(l.end), price = num(pRaw)
-    const swapped = Number.isFinite(s) && Number.isFinite(e) && e < s
-    const lo = swapped ? e : s, hi = swapped ? s : e
-    const liters = Number.isFinite(lo) && Number.isFinite(hi) ? Math.round((hi - lo) * 1000) / 1000 : NaN
+    const liters = Number.isFinite(s) && Number.isFinite(e) ? Math.round((e - s) * 1000) / 1000 : NaN
     const sum = Number.isFinite(liters) && liters > 0 && Number.isFinite(price) ? round2(liters * price) : 0
-    return { d, p, l, sRaw, pRaw, s, e, lo, hi, swapped, price, liters, sum }
+    return { d, p, l, sRaw, pRaw, s, e, price, liters, sum }
   })
   const touched = rows.filter((r) => r.l.end.trim() !== '')
   const total = round2(touched.reduce((a, r) => a + r.sum, 0))
@@ -67,6 +66,7 @@ export default function DayReport() {
   const errs: string[] = []
   touched.forEach((r) => {
     if (!Number.isFinite(r.s)) errs.push(`${r.d.name}: кешегі цифрды енгізіңіз`)
+    else if (r.e < r.s) errs.push(`${r.d.name}: бүгінгі цифр кешегіден кем болмауы керек (литр = бүгінгі − кешегі)`)
     else if (r.liters > 5000) errs.push(`${r.d.name}: айырма ${fmtLiters(r.liters)} — өте көп, цифрларды тексеріңіз`)
     else if (r.liters > 0 && !(r.price > 0)) errs.push(`${r.d.name}: бір литр бағасын енгізіңіз`)
   })
@@ -118,16 +118,16 @@ export default function DayReport() {
                   </div>
                 )
               })
-            : rows.map(({ d, p, l, sRaw, pRaw, s, e, swapped, liters: lt, sum }) => (
+            : rows.map(({ d, p, l, sRaw, pRaw, s, e, liters: lt, sum }) => (
                 <div key={d.id} className="rounded-xl border border-slate-200 p-3">
                   <div className="font-extrabold text-navy-800">{d.name} <span className="text-sm font-semibold text-accent-dark">{p?.name}</span></div>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <label className="text-xs text-slate-500">Кешегі цифр
-                      <input inputMode="decimal" aria-label={`${d.name} кешегі цифр`} className="inp mt-1 text-center" value={sRaw} onChange={(e) => upd(d.id, { start: e.target.value })} /></label>
+                      <input inputMode="decimal" aria-label={`${d.name} кешегі цифр`} placeholder="кешегі" className="inp mt-1 text-center" value={sRaw} onChange={(e) => upd(d.id, { start: e.target.value })} /></label>
                     <label className="text-xs text-slate-500">Бүгінгі цифр
                       <input inputMode="decimal" aria-label={`${d.name} бүгінгі цифр`} placeholder="бүгін" className="inp mt-1 text-center font-bold" value={l.end} onChange={(e) => upd(d.id, { end: e.target.value })} /></label>
                   </div>
-                  {swapped && <div className="mt-2 rounded-lg bg-accent-soft p-2 text-xs text-slate-600">Үлкен цифрдан кішісі алынды: {fmtLiters(Math.max(s, e)).replace(' л', '')} − {fmtLiters(Math.min(s, e)).replace(' л', '')}</div>}
+                  {Number.isFinite(s) && Number.isFinite(e) && <div className="mt-2 rounded-lg bg-slate-50 p-2 text-center text-xs tabular-nums text-slate-600">{nf(e)} − {nf(s)} = <b className={lt < 0 ? 'text-loss' : 'text-navy-800'}>{nf(lt)} л</b></div>}
                   <div className="mt-2 grid grid-cols-3 items-end gap-2 text-center">
                     <div><div className="text-xs text-slate-500">Литр</div><b className="tabular-nums">{Number.isFinite(lt) && l.end.trim() ? fmtLiters(lt).replace(' л', '') : '—'}</b></div>
                     <label className="text-xs text-slate-500">Бағасы
@@ -165,7 +165,7 @@ export default function DayReport() {
         {errs.length > 0 && <div className="mt-3 space-y-1">{errs.map((e) => <Alert key={e} tone="warn">{e}</Alert>)}</div>}
         {!alreadySaved && (
           <button className="btn-primary mt-4 w-full sm:w-auto" disabled={busy || !canSave} onClick={async () => {
-            const payload = touched.map((r) => ({ dispenser_id: r.d.id, start: r.lo, end: r.hi, price: r.price > 0 ? r.price : null }))
+            const payload = touched.map((r) => ({ dispenser_id: r.d.id, start: r.s, end: r.e, price: r.price > 0 ? r.price : null }))
             const res = await run(() => rpc('save_day_report', { p_date: date, p_readings: payload, p_card: cardN, p_debt: debtN, p_note: null }), 'Күндік есеп сақталды')
             if (res !== undefined) { setLines({}); setCard(''); setDebt(''); reload() }
           }}>{busy ? 'Күтіңіз…' : 'Күндік есепті сақтау'}</button>

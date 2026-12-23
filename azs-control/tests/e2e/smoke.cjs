@@ -232,10 +232,10 @@ const nb = (s) => s.replace(/ /g, ' ')
 
   // Бірнеше адамға қарызды бірден енгізу
   await page.getByRole('button', { name: '+ Бірнеше адамға қарыз' }).click()
-  await page.getByPlaceholder('Аты-жөні').nth(0).fill('Бақыт Тестов')
+  await page.getByPlaceholder('Аты-жөні', { exact: true }).nth(0).fill('Бақыт Тестов')
   await page.locator('form select').nth(0).selectOption({ label: 'Бұрынғы қарыз (тек сома)' })
   await page.getByPlaceholder('Қарыз сомасы, ₸').first().fill('15000')
-  await page.getByPlaceholder('Аты-жөні').nth(1).fill('Сәкен Тестов')
+  await page.getByPlaceholder('Аты-жөні', { exact: true }).nth(1).fill('Сәкен Тестов')
   await page.locator('form select').nth(1).selectOption({ label: 'АИ-92 бензині' })
   await page.getByPlaceholder('Литр').first().fill('10')
   await page.getByPlaceholder('Бағасы').first().fill('250')

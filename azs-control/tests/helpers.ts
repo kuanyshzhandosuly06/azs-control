@@ -17,6 +17,7 @@ export async function makeDb() {
   `)
   const sql = readFileSync(join(__dirname, '../supabase/migrations/0001_init.sql'), 'utf8')
   await db.exec(sql)
+  await db.exec(readFileSync(join(__dirname, '../supabase/migrations/0002_features.sql'), 'utf8'))
   await db.exec(`insert into auth.users (id, email) values ('${OWNER}','owner@azs.local'),('${STRANGER}','x@azs.local')`)
   return db
 }

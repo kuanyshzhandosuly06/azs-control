@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { hasOwner, sb, setupOwner, dbState } from './localdb'
+import { useEffect, useState } from 'react'
+import { hasOwner, sb, setupOwner, dbState, unlockSession } from './localdb'
+import { bioEnabled, bioVerify } from './safety'
 import { navigate } from './shims/next-navigation'
 import { kzError } from '../src/lib/api'
 import { Alert } from '../src/components/ui'
@@ -11,6 +12,9 @@ export default function LoginScreen() {
   const [pw2, setPw2] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const bio = !first && bioEnabled()
+  const bioLogin = async () => { if (await bioVerify()) { unlockSession(); navigate('/', true) } else setError('Биометриялық тексеру өтпеді') }
+  useEffect(() => { if (bio) void bioLogin() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError(''); setBusy(true)
@@ -40,6 +44,7 @@ export default function LoginScreen() {
         <label className="block"><span className="lbl">Логин</span><input className="inp" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" required autoFocus /></label>
         <label className="block"><span className="lbl">Құпиясөз</span><input className="inp" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete={first ? 'new-password' : 'current-password'} required /></label>
         {first && <label className="block"><span className="lbl">Құпиясөзді қайталаңыз</span><input className="inp" type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} autoComplete="new-password" required /></label>}
+        {bio && <button type="button" className="btn-dark w-full" onClick={bioLogin}>Face ID / саусақ ізімен кіру</button>}
         <button className="btn-primary w-full" disabled={busy}>{busy ? 'Күтіңіз…' : first ? 'Жүйені бастау' : 'Кіру'}</button>
         <p className="text-center text-xs text-slate-400">Деректер тек осы құрылғының браузерінде сақталады.</p>
       </form>

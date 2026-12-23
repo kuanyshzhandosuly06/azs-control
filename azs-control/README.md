@@ -6,6 +6,7 @@
 
 ## Құрылым
 - `supabase/migrations/0001_init.sql` — барлық кесте, RLS, транзакциялық функциялар, есеп функциялары, бастапқы деректер (АИ-92, дизель, газ; 3 колонка).
+- `supabase/migrations/0002_features.sql` — қарыз мерзімі, ауысымдар, күнді жабу, қойма өлшемі, баптаулар, қойма болжамы.
 - `src/app/(app)/*` — 14 бөлім (басты бет, сатылым, колонкалар, қойма, сатып алу, автомай, кіріс, шығын, қарыздар, қаржылық, күндік/айлық/жылдық есеп, баптаулар).
 - `src/lib/calc.ts`, `reports.ts` — тестіленетін таза логика. `export.ts` — Excel/PDF.
 
@@ -18,7 +19,7 @@
 
 ## Орнату
 1. [supabase.com](https://supabase.com) жобасын құрыңыз. **Authentication → Providers → Email → «Allow new users to sign up» өшіріңіз** (ашық тіркелу болмауы үшін).
-2. SQL Editor-де `supabase/migrations/0001_init.sql` мазмұнын орындаңыз.
+2. SQL Editor-де алдымен `supabase/migrations/0001_init.sql`, содан кейін `supabase/migrations/0002_features.sql` мазмұнын орындаңыз.
 3. `.env.example` → `.env.local` көшіріп, URL мен anon key енгізіңіз.
 4. Иесін құрыңыз (бір рет): `npm i && npm run create-owner` (`.env.local`-дағы `SUPABASE_SERVICE_ROLE_KEY`, `OWNER_LOGIN`, `OWNER_PASSWORD` қолданылады; скрипт үшін `node --env-file=.env.local scripts/create-owner.mjs`). Тек бірінші аккаунт OWNER болады.
 5. `npm run dev` → http://localhost:3000. «Баптаулар» бетінде бағаларды, «Жанармай қоймасы» бетінде бастапқы қалдықты енгізіңіз.

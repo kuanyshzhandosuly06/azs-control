@@ -108,6 +108,26 @@ export async function exportPdf(filename: string, title: string, subtitle: strin
   doc.save(`${safeName(filename)}.pdf`)
 }
 
+/** Чек (кішкентай PDF): сатылым немесе қарыз төлемі */
+export async function exportReceipt(filename: string, title: string, lines: [string, string][], total?: [string, string]) {
+  const { jsPDF } = await import('jspdf')
+  const fonts = await loadFonts()
+  const h = 150 + lines.length * 18 + (total ? 40 : 0)
+  const doc = new jsPDF({ unit: 'pt', format: [226, h] })
+  doc.addFileToVFS('DejaVuSans.ttf', fonts.regular); doc.addFont('DejaVuSans.ttf', 'DejaVu', 'normal')
+  doc.addFileToVFS('DejaVuSans-Bold.ttf', fonts.bold); doc.addFont('DejaVuSans-Bold.ttf', 'DejaVu', 'bold')
+  let y = 28
+  doc.setFont('DejaVu', 'bold'); doc.setFontSize(13); doc.text('AZS CONTROL', 113, y, { align: 'center' })
+  y += 18; doc.setFontSize(10); doc.text(title, 113, y, { align: 'center' })
+  y += 8; doc.setFont('DejaVu', 'normal'); doc.setFontSize(8); doc.text(fmtDate(new Date()), 113, y + 10, { align: 'center' })
+  y += 24; doc.setLineDashPattern([2, 2], 0); doc.line(12, y, 214, y)
+  y += 16; doc.setFontSize(9)
+  for (const [k, v] of lines) { doc.text(k, 14, y); doc.text(v, 212, y, { align: 'right' }); y += 18 }
+  if (total) { doc.line(12, y - 6, 214, y - 6); y += 10; doc.setFont('DejaVu', 'bold'); doc.setFontSize(11); doc.text(total[0], 14, y); doc.text(total[1], 212, y, { align: 'right' }); y += 26 }
+  doc.setFont('DejaVu', 'normal'); doc.setFontSize(8); doc.text('Рақмет!', 113, y, { align: 'center' })
+  doc.save(`${safeName(filename)}.pdf`)
+}
+
 export function downloadJson(filename: string, data: unknown) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const a = document.createElement('a')

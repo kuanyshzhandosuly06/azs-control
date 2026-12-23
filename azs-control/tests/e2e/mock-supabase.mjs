@@ -17,6 +17,7 @@ await db.exec(`
   grant usage on schema auth to anon, authenticated;
 `)
 await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0001_init.sql'), 'utf8'))
+await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0002_features.sql'), 'utf8'))
 await db.exec(`insert into auth.users (id, email) values ('${OWNER}','admin@azs.local')`)
 
 let queue = Promise.resolve()

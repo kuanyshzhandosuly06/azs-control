@@ -45,7 +45,16 @@ export type DebtRow = {
   id: string; full_name: string; phone: string | null; car_number: string | null
   total_debt: number; total_paid: number; balance: number; liters: number
   last_debt_date: string | null; last_payment_date: string | null
+  oldest_unpaid_date?: string | null
 }
+
+/** Ең ескі төленбеген қарызға неше күн болды (қарызы жоқ болса null) */
+export function debtAgeDays(r: Pick<DebtRow, 'balance' | 'oldest_unpaid_date'>, today: string): number | null {
+  if (r.balance <= 0 || !r.oldest_unpaid_date) return null
+  const d = (a: string) => Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))
+  return Math.max(0, Math.round((d(today) - d(r.oldest_unpaid_date.slice(0, 10))) / 86400000))
+}
+
 
 export type DebtSort = 'balance' | 'recent' | 'name'
 

@@ -10,6 +10,7 @@ import { fmtDate, fmtMoney, todayISO } from '@/lib/format'
 import { ACTION_LABEL, KIND_LABEL, TABLE_LABEL } from '@/lib/labels'
 import type { Section } from '@/lib/reports'
 import { mode } from '@/lib/mode'
+import { getSettings, setSetting, type AppSettings } from '@/lib/settings'
 
 const num = (s: string) => (s.trim() === '' ? NaN : Number(s.replace(',', '.')))
 
@@ -19,11 +20,38 @@ export default function SettingsPage() {
       <PageHeader title="Баптаулар" subtitle="Бағалар, қауіпсіздік, резервтік көшірме және өзгерістер тарихы" />
       <div className="space-y-4">
         <Prices />
+        <Extra />
         <Password />
+        {mode.biometric && <Biometric />}
         <Backup />
         <Audit />
       </div>
     </>
+  )
+}
+
+function Extra() {
+  const { data, loading, reload } = useData(getSettings)
+  const { busy, run } = useAction()
+  const [e, setE] = useState<Partial<Record<keyof AppSettings, string>>>({})
+  if (loading && !data) return <Loading />
+  const cur = data!
+  const val = (k: keyof AppSettings) => e[k] ?? String(cur[k])
+  const row = (k: keyof AppSettings, label: string, hint: string) => (
+    <Field label={label} hint={hint}><input inputMode="decimal" className="inp" value={val(k)} onChange={(ev) => setE({ ...e, [k]: ev.target.value })} /></Field>
+  )
+  return (
+    <Card title="Қосымша баптаулар">
+      <div className="grid max-w-3xl gap-4 sm:grid-cols-3">
+        {row('overdue_days', 'Қарыз мерзімі, күн', 'Осыдан асса, қарыз «кешіккен» болады')}
+        {row('monthly_goal', 'Айлық таза пайда мақсаты, ₸', '0 = мақсат жоқ')}
+        {mode.offline && row('lock_minutes', 'Автоматты құлыптау, минут', '0 = өшірулі. Қолданба қозғалмаса, құпиясөз сұралады')}
+      </div>
+      <div className="mt-3"><button className="btn-primary" disabled={busy || Object.keys(e).length === 0} onClick={() => run(async () => {
+        for (const [k, v] of Object.entries(e)) { const n = Number(String(v).replace(',', '.')); if (!Number.isFinite(n) || n < 0) throw new Error('Сан дұрыс емес'); await setSetting(k as keyof AppSettings, n) }
+        setE({}); reload(); return true
+      }, 'Сақталды')}>Сақтау</button></div>
+    </Card>
   )
 }
 
@@ -67,6 +95,25 @@ function Prices() {
           </tbody>
         </table>
       </div>
+    </Card>
+  )
+}
+
+function Biometric() {
+  const b = mode.biometric!
+  const [sup, setSup] = useState<boolean | null>(null)
+  const [on, setOn] = useState(b.enabled())
+  const { busy, run } = useAction()
+  useEffect(() => { void b.supported().then(setSup) }, [b])
+  return (
+    <Card title="Face ID / саусақ ізімен кіру">
+      {sup === false ? <p className="text-sm text-slate-600">Бұл құрылғыда немесе бұл ашу тәсілінде қолжетімсіз. Орнатылған қолданба (https сілтеме) арқылы ашқанда ғана жұмыс істейді.</p> : (
+        <>
+          <p className="mb-3 text-sm text-slate-600">Қосылса, кіру кезінде құпиясөздің орнына Face ID немесе саусақ ізі қолданылады. Құпиясөз бұрынғыша қалады. Бұл тек осы құрылғыда жұмыс істейді.</p>
+          {on ? <button className="btn-ghost" onClick={() => { b.disable(); setOn(false) }}>Биометрияны өшіру</button>
+            : <button className="btn-primary" disabled={busy || sup === null} onClick={() => run(async () => { await b.enable(); setOn(true); return true }, 'Биометрия қосылды')}>Биометрияны қосу</button>}
+        </>
+      )}
     </Card>
   )
 }

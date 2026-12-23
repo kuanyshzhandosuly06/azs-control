@@ -25,6 +25,8 @@ import Daily from '../src/app/(app)/reports/daily/page'
 import Monthly from '../src/app/(app)/reports/monthly/page'
 import Yearly from '../src/app/(app)/reports/yearly/page'
 import Settings from '../src/app/(app)/settings/page'
+import Shifts from '../src/app/(app)/shifts/page'
+import Analytics from '../src/app/(app)/analytics/page'
 
 fontUrls.regular = regular
 fontUrls.bold = bold
@@ -33,7 +35,7 @@ const ROUTES: [RegExp, React.ComponentType, string[]][] = [
   [/^\/$/, Dashboard, []], [/^\/sales$/, Sales, []], [/^\/dispensers$/, Dispensers, []], [/^\/inventory$/, Inventory, []],
   [/^\/purchases$/, Purchases, []], [/^\/oils$/, Oils, []], [/^\/income$/, Income, []], [/^\/expenses$/, Expenses, []],
   [/^\/debts$/, Debts, []], [/^\/debts\/([^/]+)$/, Customer, ['id']], [/^\/finance$/, Finance, []],
-  [/^\/reports\/daily$/, Daily, []], [/^\/reports\/monthly$/, Monthly, []], [/^\/reports\/yearly$/, Yearly, []], [/^\/settings$/, Settings, []],
+  [/^\/reports\/daily$/, Daily, []], [/^\/reports\/monthly$/, Monthly, []], [/^\/reports\/yearly$/, Yearly, []], [/^\/settings$/, Settings, []], [/^\/shifts$/, Shifts, []], [/^\/analytics$/, Analytics, []],
 ]
 
 function Router() {
@@ -79,9 +81,31 @@ function InstallBanner() {
 }
 
 import { mode } from '@/lib/mode'
+import { bioSupported, bioEnabled, bioEnable, bioDisable } from './safety'
+import { hasSession, sb } from './localdb'
+import { navigate } from './shims/next-navigation'
+import { getSettings } from '../src/lib/settings'
 import { requestPersist, isPersisted, takeSnapshot, listSnapshots, restoreSnapshot, saveFile, daysSinceBackup, hasData, getBackupData } from './safety'
 mode.saveFile = saveFile
+mode.biometric = { supported: bioSupported, enabled: bioEnabled, enable: bioEnable, disable: bioDisable }
 mode.snapshots = { list: listSnapshots, restore: restoreSnapshot, persisted: isPersisted }
+
+// Автоматты құлыптау: қозғалыс болмаса (немесе қолданба фонда ұзақ тұрса) құпиясөз қайта сұралады
+function AutoLock() {
+  useEffect(() => {
+    let mins = 5, last = Date.now(), timer: ReturnType<typeof setTimeout> | undefined
+    const lock = async () => { if (mins > 0 && hasSession()) { await sb().auth.signOut(); navigate('/login', true) } }
+    const arm = () => { last = Date.now(); clearTimeout(timer); if (mins > 0) timer = setTimeout(lock, mins * 60000) }
+    const load = () => getSettings().then((c) => { mins = c.lock_minutes; arm() }).catch(() => arm())
+    const vis = () => { if (document.visibilityState === 'visible') { if (mins > 0 && Date.now() - last > mins * 60000) void lock(); else void load() } }
+    const evs = ['pointerdown', 'keydown', 'touchstart', 'scroll']
+    evs.forEach((e) => window.addEventListener(e, arm, { passive: true }))
+    document.addEventListener('visibilitychange', vis)
+    void load()
+    return () => { clearTimeout(timer); evs.forEach((e) => window.removeEventListener(e, arm)); document.removeEventListener('visibilitychange', vis) }
+  }, [])
+  return null
+}
 
 // Көшірме жасау туралы еске салу (1 күннен ескі болса)
 function BackupReminder() {
@@ -111,7 +135,7 @@ function Boot() {
       <div className="text-sm">AZS CONTROL іске қосылуда… (алғашқы ашылуда бірнеше секунд кетеді)</div>
     </div>
   )
-  return <><Router /><BackupReminder /><InstallBanner /></>
+  return <><Router /><AutoLock /><BackupReminder /><InstallBanner /></>
 }
 
 createRoot(document.getElementById('root')!).render(

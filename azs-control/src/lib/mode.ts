@@ -4,4 +4,5 @@ export const mode: {
   importBackup?: (data: unknown) => Promise<void>
   saveFile?: (name: string, data: unknown) => Promise<void>
   snapshots?: { list: () => Promise<string[]>; restore: (day: string) => Promise<void>; persisted: () => Promise<boolean> }
+  biometric?: { supported: () => Promise<boolean>; enabled: () => boolean; enable: () => Promise<void>; disable: () => void }
 } = { offline: false }

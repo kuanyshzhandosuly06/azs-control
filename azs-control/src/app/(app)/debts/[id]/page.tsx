@@ -9,7 +9,8 @@ import { useAction, useData, useToast } from '@/lib/hooks'
 import { rpc } from '@/lib/api'
 import { sb } from '@/lib/supabase/client'
 import { buildLedger, debtStatus, type DebtRow } from '@/lib/calc'
-import { exportExcel, exportPdf } from '@/lib/export'
+import { exportExcel, exportPdf, exportReceipt } from '@/lib/export'
+import { debtReminderLink } from '@/lib/notify'
 import { M, L, type Section } from '@/lib/reports'
 import { fmtDate, fmtLiters, fmtMoney, todayISO } from '@/lib/format'
 import { REPAY_LABEL } from '@/lib/labels'
@@ -66,6 +67,7 @@ export default function CustomerCard() {
         <button className="btn-ghost" onClick={() => setEdit({ name: cust.full_name, phone: cust.phone ?? '', car: cust.car_number ?? '' })}><Icon name="edit" className="h-4 w-4" /> Өзгерту</button>
         <button className="btn-ghost" onClick={() => exportExcel(fname, sections()).catch(() => toast('err', 'Excel жасау мүмкін болмады'))}><Icon name="download" className="h-4 w-4" /> Excel</button>
         <button className="btn-ghost" onClick={() => exportPdf(fname, `Қарыз тарихы: ${cust.full_name}`, `Қалған қарыз: ${fmtMoney(cust.balance)}`, sections(), { landscape: false }).catch(() => toast('err', 'PDF жасау мүмкін болмады'))}><Icon name="download" className="h-4 w-4" /> PDF</button>
+        {cust.balance > 0 && debtReminderLink(cust.full_name, cust.phone, cust.balance) && <a className="btn-ghost" href={debtReminderLink(cust.full_name, cust.phone, cust.balance)!} target="_blank" rel="noreferrer">WhatsApp: еске салу</a>}
         <button className="btn-primary" onClick={openPay} disabled={cust.balance <= 0}>Қарызды өтеу</button>
       </PageHeader>
 
@@ -91,7 +93,9 @@ export default function CustomerCard() {
                     <td className="num text-loss">{e.kind === 'debt' ? fmtMoney(e.amount) : ''}</td>
                     <td className="num text-profit">{e.kind === 'payment' ? fmtMoney(e.amount) : ''}</td>
                     <td className="num font-bold">{fmtMoney(e.running)}</td>
-                    <td className="text-right">{e.kind === 'payment' && <button className="btn-ghost btn-sm text-loss" onClick={() => setDelPay(e.id)} aria-label="Төлемді жою"><Icon name="trash" className="h-4 w-4" /></button>}</td>
+                    <td className="whitespace-nowrap text-right">{e.kind === 'payment' && <>
+                      <button className="btn-ghost btn-sm" onClick={() => exportReceipt(`Чек_${cust.full_name}_${e.date}`, 'Қарыз төлемі', [['Клиент', cust.full_name], ['Күні', fmtDate(e.date)], ['Төлем түрі', REPAY_LABEL[e.method as 'cash' | 'card'] ?? ''], ['Қалған қарыз', fmtMoney(e.running)]], ['Төленді', fmtMoney(e.amount)]).catch(() => toast('err', 'Чек жасау мүмкін болмады'))}>Чек</button>{' '}
+                      <button className="btn-ghost btn-sm text-loss" onClick={() => setDelPay(e.id)} aria-label="Төлемді жою"><Icon name="trash" className="h-4 w-4" /></button></>}</td>
                   </tr>
                 ))}
               </tbody>

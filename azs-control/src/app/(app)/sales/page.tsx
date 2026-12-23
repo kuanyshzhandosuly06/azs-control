@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { PageHeader, Card, Modal, Field, Alert, Loading, ErrorBox, Empty, Chip, Confirm } from '@/components/ui'
 import Icon from '@/components/Icon'
 import { useAction, useData } from '@/lib/hooks'
+import { exportReceipt } from '@/lib/export'
 import { getCustomerBalances, getDispensers, getInventory, getProducts, rpc } from '@/lib/api'
 import { sb } from '@/lib/supabase/client'
 import { calcTotal, checkPayments, searchCustomers, type DebtRow } from '@/lib/calc'
@@ -130,6 +131,7 @@ function SalesInner() {
                     <td><div className="flex flex-wrap gap-1">{s.sale_payments.map((p, i) => <Chip key={i} tone={p.method === 'debt' ? 'red' : p.method === 'card' ? 'orange' : 'green'}>{PAY_LABEL[p.method]}: {fmtMoney(p.amount)}</Chip>)}</div></td>
                     <td>{s.customer_name ?? ''}{s.note ? <div className="text-xs text-slate-400">{s.note}</div> : null}</td>
                     <td className="whitespace-nowrap text-right">
+                      <button className="btn-ghost btn-sm" onClick={() => exportReceipt(`Чек_${s.sale_date}`, 'Сатылым чегі', [['Күні', fmtDate(s.sale_date)], ['Өнім', s.products?.name ?? ''], ['Литр', fmtLiters(s.liters)], ['Бағасы', fmtMoney(s.price)], ...s.sale_payments.map((p): [string, string] => [PAY_LABEL[p.method], fmtMoney(p.amount)])], ['Жалпы сома', fmtMoney(s.total)])}>Чек</button>{' '}
                       <button className="btn-ghost btn-sm" onClick={() => openEdit(s)} aria-label="Өзгерту"><Icon name="edit" className="h-4 w-4" /></button>{' '}
                       <button className="btn-ghost btn-sm text-loss" onClick={() => setDel(s)} aria-label="Жою"><Icon name="trash" className="h-4 w-4" /></button>
                     </td>

@@ -76,3 +76,35 @@ export const daysSinceBackup = () => {
   return t ? Math.floor((Date.now() - t) / 86400000) : Infinity
 }
 export { hasData }
+
+// ---------- Face ID / Touch ID (WebAuthn): құрылғыда ғана, құпиясөз бұрынғыша қалады ----------
+const BIO_KEY = 'azs-bio'
+const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)))
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+const chal = () => crypto.getRandomValues(new Uint8Array(32))
+
+export async function bioSupported(): Promise<boolean> {
+  try {
+    return location.protocol === 'https:' && !!window.PublicKeyCredential && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())
+  } catch { return false }
+}
+export const bioEnabled = () => !!localStorage.getItem(BIO_KEY)
+export async function bioEnable() {
+  const cred = (await navigator.credentials.create({ publicKey: {
+    challenge: chal(), rp: { name: 'AZS CONTROL' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'owner', displayName: 'Бекет иесі' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000,
+  } })) as PublicKeyCredential | null
+  if (!cred) throw new Error('Биометрия қосылмады')
+  localStorage.setItem(BIO_KEY, b64(cred.rawId))
+}
+export const bioDisable = () => localStorage.removeItem(BIO_KEY)
+export async function bioVerify(): Promise<boolean> {
+  const id = localStorage.getItem(BIO_KEY)
+  if (!id) return false
+  try {
+    const r = await navigator.credentials.get({ publicKey: { challenge: chal(), allowCredentials: [{ type: 'public-key', id: unb64(id) }], userVerification: 'required', timeout: 60000 } })
+    return !!r
+  } catch { return false }
+}

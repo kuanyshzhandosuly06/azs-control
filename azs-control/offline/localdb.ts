@@ -2,6 +2,7 @@
 // браузердегі PostgreSQL (PGlite, IndexedDB-де сақталады) үстінде қайталайды.
 import { PGlite, types } from '@electric-sql/pglite'
 import migration from '../supabase/migrations/0001_init.sql?raw'
+import migration2 from '../supabase/migrations/0002_features.sql?raw'
 import wasmB64 from './generated/pglite.wasm.gz.b64?raw'
 import dataB64 from './generated/pglite.data.gz.b64?raw'
 import initdbB64 from './generated/initdb.wasm.gz.b64?raw'
@@ -58,6 +59,9 @@ async function boot(): Promise<PGlite> {
     await db.exec(migration)
     await db.exec(`insert into auth.users (id, email) values ('${OWNER}','owner@azs.local')`)
   }
+  // Бұрыннан бар деректерге жаңа миграцияны қолдану
+  const has2 = await db.query<{ r: string | null }>(`select to_regclass('public.app_settings') as r`)
+  if (!has2.rows[0].r) await db.exec(migration2)
   mode.offline = true
   mode.importBackup = importBackup
   return db
@@ -117,7 +121,7 @@ class QB implements PromiseLike<Res> {
   private filters: [string, string, unknown][] = []
   private orders: [string, boolean][] = []
   private lim?: number
-  private op: 'select' | 'insert' | 'update' = 'select'
+  private op: 'select' | 'insert' | 'update' | 'upsert' = 'select'
   private payload: any
   private returning = false
   private one: 'single' | 'maybe' | null = null
@@ -125,6 +129,8 @@ class QB implements PromiseLike<Res> {
   select(cols = '*') { if (this.op === 'select') this.cols = cols; else { this.returning = true; this.cols = cols } return this }
   insert(p: any) { this.op = 'insert'; this.payload = p; return this }
   update(p: any) { this.op = 'update'; this.payload = p; return this }
+  upsert(p: any) { this.op = 'upsert'; this.payload = p; return this }
+  is(c: string, v: null) { this.filters.push([c, 'is', v]); return this }
   eq(c: string, v: unknown) { this.filters.push([c, '=', v]); return this }
   neq(c: string, v: unknown) { this.filters.push([c, '<>', v]); return this }
   gte(c: string, v: unknown) { this.filters.push([c, '>=', v]); return this }
@@ -136,7 +142,7 @@ class QB implements PromiseLike<Res> {
   then<A, B>(ok?: ((v: Res) => A | PromiseLike<A>) | null, bad?: ((e: unknown) => B | PromiseLike<B>) | null) { return this.exec().then(ok, bad) }
 
   private where(vals: unknown[], alias: string) {
-    const w = this.filters.map(([c, op, v]) => { vals.push(v); return `${alias}${q(c)} ${op} $${vals.length}` })
+    const w = this.filters.map(([c, op, v]) => { if (op === 'is') return `${alias}${q(c)} is null`; vals.push(v); return `${alias}${q(c)} ${op} $${vals.length}` })
     return w.length ? 'where ' + w.join(' and ') : ''
   }
 
@@ -147,11 +153,11 @@ class QB implements PromiseLike<Res> {
       if (this.op === 'select') {
         const order = this.orders.map(([c, asc]) => `t.${q(c)} ${asc ? 'asc' : 'desc'}`).join(', ')
         rows = await asOwner(`select ${buildSelect(this.cols)} from ${q(this.table)} t ${this.where(vals, 't.')} ${order ? 'order by ' + order : ''} ${this.lim ? 'limit ' + Number(this.lim) : ''}`, vals)
-      } else if (this.op === 'insert') {
+      } else if (this.op === 'insert' || this.op === 'upsert') {
         rows = []
         for (const r of Array.isArray(this.payload) ? this.payload : [this.payload]) {
           const cols = Object.keys(r)
-          rows.push(...(await asOwner(`insert into ${q(this.table)} (${cols.map(q).join(',')}) values (${cols.map((_, i) => '$' + (i + 1)).join(',')}) returning *`, cols.map((c) => r[c]))))
+          rows.push(...(await asOwner(`insert into ${q(this.table)} (${cols.map(q).join(',')}) values (${cols.map((_, i) => '$' + (i + 1)).join(',')}) ${this.op === 'upsert' ? `on conflict (key) do update set ${cols.filter((c) => c !== 'key').map((c) => `${q(c)} = excluded.${q(c)}`).join(', ')}` : ''} returning *`, cols.map((c) => r[c]))))
         }
         if (!this.returning) return { data: null, error: null }
       } else {
@@ -216,6 +222,9 @@ async function hash(password: string, salt: string): Promise<string> {
 const randSalt = () => Array.from(crypto.getRandomValues(new Uint8Array(16))).map((b) => b.toString(16).padStart(2, '0')).join('')
 
 export const hasOwner = () => !!localStorage.getItem(CRED_KEY)
+export const hasSession = () => !!localStorage.getItem(SESSION_KEY) && hasOwner()
+/** Биометриялық тексеруден кейін сессияны ашу */
+export const unlockSession = () => localStorage.setItem(SESSION_KEY, '1')
 const listeners = new Set<(ev: string) => void>()
 const emit = (ev: string) => listeners.forEach((l) => l(ev))
 const user = () => ({ id: OWNER, email: JSON.parse(localStorage.getItem(CRED_KEY) || '{}').login ?? 'owner' })
@@ -253,7 +262,7 @@ export function sb() {
 }
 
 // ---------- Деректерді импорттау (басқа құрылғыдан келген көшірме) ----------
-const TABLES = ['audit_logs', 'cash_transactions', 'debt_payments', 'customer_debts', 'inventory_movements', 'inventory', 'purchases', 'sale_payments', 'sales', 'customers', 'dispenser_readings', 'dispensers', 'products']
+const TABLES = ['stock_checks', 'shifts', 'day_closures', 'app_settings', 'audit_logs', 'cash_transactions', 'debt_payments', 'customer_debts', 'inventory_movements', 'inventory', 'purchases', 'sale_payments', 'sales', 'customers', 'dispenser_readings', 'dispensers', 'products']
 
 export async function importBackup(data: unknown) {
   const b = data as Record<string, unknown[]>
@@ -272,6 +281,7 @@ export async function importBackup(data: unknown) {
         const cols = (await tx.query<{ column_name: string }>(`select column_name from information_schema.columns where table_schema='public' and table_name=$1 and is_generated='NEVER' order by ordinal_position`, [t])).rows.map((r) => q(r.column_name)).join(',')
         await tx.query(`insert into public.${t} (${cols}) ${t === 'audit_logs' ? 'overriding system value' : ''} select ${cols} from jsonb_populate_recordset(null::public.${t}, $1::jsonb)`, [JSON.stringify(rows)])
       }
+      await tx.exec(`insert into public.app_settings (key, value) values ('overdue_days','30'),('monthly_goal','0'),('lock_minutes','5') on conflict (key) do nothing`)
       await tx.exec(`select setval(pg_get_serial_sequence('public.audit_logs','id'), greatest((select coalesce(max(id),0) from public.audit_logs), 1))`)
     })
     await db.syncToFs()

@@ -60,5 +60,5 @@ export const getDebtAsOf = async (date: string) => n(await rpc<number>('debt_as_
 
 export async function getCustomerBalances(): Promise<DebtRow[]> {
   const rows = await must(sb().from('customer_balances').select('*').limit(10000))
-  return rows.map((r: any) => ({ ...r, total_debt: n(r.total_debt), total_paid: n(r.total_paid), balance: n(r.balance), liters: n(r.liters) }))
+  return rows.map((r: any) => ({ ...r, total_debt: n(r.total_debt), total_paid: n(r.total_paid), balance: n(r.balance), liters: n(r.liters), oldest_unpaid_date: r.oldest_unpaid_date ? String(r.oldest_unpaid_date).slice(0, 10) : null }))
 }

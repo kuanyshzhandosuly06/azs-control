@@ -6,7 +6,9 @@ import Icon from '@/components/Icon'
 import { useAction, useData, useToast } from '@/lib/hooks'
 import { getCustomerBalances } from '@/lib/api'
 import { sb } from '@/lib/supabase/client'
-import { debtStatus, searchCustomers, sortCustomers, type DebtSort } from '@/lib/calc'
+import { debtAgeDays, debtStatus, searchCustomers, sortCustomers, type DebtSort } from '@/lib/calc'
+import { getSettings } from '@/lib/settings'
+import { debtReminderLink } from '@/lib/notify'
 import { exportExcel, exportPdf } from '@/lib/export'
 import { M, type Section } from '@/lib/reports'
 import { fmtDate, fmtLiters, fmtMoney, todayISO } from '@/lib/format'
@@ -15,22 +17,31 @@ export default function DebtsPage() {
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<DebtSort>('balance')
   const [onlyDebt, setOnlyDebt] = useState(true)
+  const [onlyOverdue, setOnlyOverdue] = useState(false)
   const [add, setAdd] = useState<{ name: string; phone: string; car: string } | null>(null)
   const { busy, run } = useAction()
   const toast = useToast()
-  const { data, error, loading, reload } = useData(getCustomerBalances)
+  const { data, error, loading, reload } = useData(async () => ({ rows: await getCustomerBalances(), cfg: await getSettings() }))
+  const today = todayISO()
 
   const rows = useMemo(() => {
-    const all = data ?? []
+    const all = data?.rows ?? []
+    const od = data?.cfg.overdue_days ?? 30
     const base = q.trim() ? searchCustomers(all, q) : all
-    return sortCustomers(onlyDebt && !q.trim() ? base.filter((r) => r.balance > 0) : base, sort)
-  }, [data, q, sort, onlyDebt])
+    let r = onlyDebt && !q.trim() ? base.filter((x) => x.balance > 0) : base
+    if (onlyOverdue) r = r.filter((x) => (debtAgeDays(x, today) ?? 0) > od)
+    return sortCustomers(r, sort)
+  }, [data, q, sort, onlyDebt, onlyOverdue, today])
 
   if (loading && !data) return <Loading />
   if (error || !data) return <ErrorBox error={error ?? 'Қате'} retry={reload} />
 
-  const totalDebt = data.reduce((a, r) => a + Math.max(r.balance, 0), 0)
-  const debtors = data.filter((r) => r.balance > 0).length
+  const all = data.rows
+  const od = data.cfg.overdue_days
+  const isLate = (r: (typeof all)[number]) => (debtAgeDays(r, today) ?? 0) > od
+  const totalDebt = all.reduce((a, r) => a + Math.max(r.balance, 0), 0)
+  const debtors = all.filter((r) => r.balance > 0).length
+  const late = all.filter(isLate)
 
   const section = (): Section => ({
     title: `Қарыздар тізімі — ${fmtDate(todayISO())}`,
@@ -56,21 +67,22 @@ export default function DebtsPage() {
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Барлық адамдардың жалпы қарызы" value={fmtMoney(totalDebt)} tone="loss" big />
-        <Stat label="Қарызы бар адамдар" value={debtors} hint={`Барлық клиент: ${data.length}`} />
+        <Stat label="Қарызы бар адамдар" value={debtors} hint={late.length > 0 ? <span className="font-semibold text-loss">Кешіккен ({od} күннен асқан): {late.length} адам · {fmtMoney(late.reduce((a, r) => a + r.balance, 0))}</span> : `Барлық клиент: ${all.length}`} />
         <div className="panel col-span-2 p-4 lg:col-span-1">
           <span className="lbl">Сұрыптау</span>
           <Tabs value={sort} onChange={setSort} items={[{ id: 'balance', label: 'Ең көп қарыз' }, { id: 'recent', label: 'Соңғы алғандар' }, { id: 'name', label: 'Аты бойынша' }]} />
           <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyDebt} onChange={(e) => setOnlyDebt(e.target.checked)} /> Тек қарызы барларды көрсету</label>
+          <label className="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} /> Тек кешіккендер ({od} күннен асқан)</label>
         </div>
       </div>
 
       <Card>
-        {rows.length === 0 ? <Empty text={q ? `«${q}» бойынша ешкім табылмады` : data.length === 0 ? 'Әлі клиент жоқ. Қарызға сатылым енгізсеңіз, клиент автоматты қосылады.' : 'Қарызы бар адам жоқ'} /> : (
+        {rows.length === 0 ? <Empty text={q ? `«${q}» бойынша ешкім табылмады` : all.length === 0 ? 'Әлі клиент жоқ. Қарызға сатылым енгізсеңіз, клиент автоматты қосылады.' : 'Қарызы бар адам жоқ'} /> : (
           <>
             <div className="mb-2 text-xs text-slate-500">{q ? `Табылды: ${rows.length}` : `Көрсетілді: ${rows.length}`}</div>
             <div className="overflow-x-auto">
               <table className="tbl">
-                <thead><tr><th>Аты-жөні</th><th>Телефон</th><th>Көлік</th><th className="num">Жалпы қарызы</th><th>Соңғы қарыз алған күні</th><th>Төлем жағдайы</th></tr></thead>
+                <thead><tr><th>Аты-жөні</th><th>Телефон</th><th>Көлік</th><th className="num">Жалпы қарызы</th><th>Соңғы қарыз алған күні</th><th>Төлем жағдайы</th><th /></tr></thead>
                 <tbody>
                   {rows.map((r) => {
                     const s = debtStatus(r)
@@ -80,7 +92,8 @@ export default function DebtsPage() {
                         <td>{r.phone ?? '—'}</td><td>{r.car_number ?? '—'}</td>
                         <td className={`num text-base font-bold ${r.balance > 0 ? 'text-loss' : 'text-slate-400'}`}>{fmtMoney(r.balance)}</td>
                         <td>{fmtDate(r.last_debt_date)}</td>
-                        <td><Chip tone={s.tone}>{s.label}</Chip></td>
+                        <td><Chip tone={s.tone}>{s.label}</Chip>{isLate(r) && <span className="ml-1"><Chip tone="orange">Кешікті · {debtAgeDays(r, today)} күн</Chip></span>}</td>
+                        <td className="text-right">{r.balance > 0 && debtReminderLink(r.full_name, r.phone, r.balance) && <a className="btn-ghost btn-sm" href={debtReminderLink(r.full_name, r.phone, r.balance)!} target="_blank" rel="noreferrer">WhatsApp</a>}</td>
                       </tr>
                     )
                   })}

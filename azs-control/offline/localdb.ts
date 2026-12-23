@@ -4,6 +4,7 @@ import { PGlite, types } from '@electric-sql/pglite'
 import migration from '../supabase/migrations/0001_init.sql?raw'
 import migration2 from '../supabase/migrations/0002_features.sql?raw'
 import migration3 from '../supabase/migrations/0003_debt_batch.sql?raw'
+import migration4 from '../supabase/migrations/0004_advance.sql?raw'
 import wasmB64 from './generated/pglite.wasm.gz.b64?raw'
 import dataB64 from './generated/pglite.data.gz.b64?raw'
 import initdbB64 from './generated/initdb.wasm.gz.b64?raw'
@@ -65,6 +66,8 @@ async function boot(): Promise<PGlite> {
   if (!has2.rows[0].r) await db.exec(migration2)
   const has3 = await db.query<{ r: string | null }>(`select to_regprocedure('public.cash_balance(date)') as r`)
   if (!has3.rows[0].r) await db.exec(migration3)
+  const has4 = await db.query<{ r: string | null }>(`select to_regprocedure('public.create_customer_advance(text,numeric,date,text,uuid,text)') as r`)
+  if (!has4.rows[0].r) await db.exec(migration4)
   mode.offline = true
   mode.importBackup = importBackup
   return db

@@ -271,13 +271,14 @@ function SaleForm({ form, setForm, products, dispensers, inv, customers, origina
                 <Field label={needsCustomer ? 'Сатып алушының аты-жөні (қарыз үшін міндетті)' : 'Сатып алушының аты (міндетті емес)'}>
                   <input className="inp" value={form.customerName} onChange={(e) => patch({ customerName: e.target.value, customerId: null })} placeholder="Мысалы: Нұрлан Серікұлы" />
                 </Field>
+                {form.customerId && (customers.find((c) => c.id === form.customerId)?.balance ?? 0) < 0 && <div className="mt-1 rounded bg-profit-soft p-2 text-xs font-semibold text-profit">Бұл клиентте артық ақша бар: {fmtMoney(-(customers.find((c) => c.id === form.customerId)?.balance ?? 0))}. Қарызға жазсаңыз, ол осыдан автоматты есептеледі.</div>}
                 {form.customerId && <div className="mt-1 text-xs font-semibold text-profit">✓ Бар клиент таңдалды — қарыз сол карточкаға қосылады <button type="button" className="ml-2 text-slate-500 underline" onClick={() => patch({ customerId: null })}>өзгерту</button></div>}
                 {matches.length > 0 && (
                   <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-panel">
                     {matches.map((c) => (
                       <li key={c.id}><button type="button" className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-50" onClick={() => patch({ customerId: c.id, customerName: c.full_name })}>
                         <span>{c.full_name} <span className="text-xs text-slate-400">{c.phone ?? ''} {c.car_number ?? ''}</span></span>
-                        <span className={c.balance > 0 ? 'text-loss' : 'text-slate-400'}>{fmtMoney(c.balance)}</span>
+                        <span className={c.balance > 0 ? 'text-loss' : c.balance < 0 ? 'text-profit' : 'text-slate-400'}>{c.balance < 0 ? `артық ${fmtMoney(-c.balance)}` : fmtMoney(c.balance)}</span>
                       </button></li>
                     ))}
                   </ul>

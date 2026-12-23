@@ -23,7 +23,7 @@ export type Summary = {
   revenue: number; liters: number; cogs: number; cash: number; card: number; debt_sales: number
   gross_profit: number; other_income: number; expenses: number; expenses_by_category: Record<string, number>
   net_profit: number; purchases_total: number; purchases_liters: number
-  debt_repaid: number; debt_repaid_cash: number; debt_repaid_card: number
+  debt_repaid: number; debt_repaid_cash: number; debt_repaid_card: number; advances?: number
   by_product: ProductStat[]; by_dispenser: DispenserStat[]
 }
 export type SeriesPoint = {

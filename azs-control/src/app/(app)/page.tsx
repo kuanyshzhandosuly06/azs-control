@@ -21,7 +21,7 @@ export default function Dashboard() {
   const main = useData(async () => {
     const [t, products, inv, debt] = await Promise.all([getSummary(today, today), getProducts(), getInventory(), getDebtAsOf(today)])
     // Жаңа мүмкіндіктер (0002 миграциясы орындалмаса, дәл осы бөлік үнсіз өткізіледі)
-    const [fm, cfg, balances, fc, shift, closed, cashBal] = await Promise.all([
+    const [fm, cfg, balances, fc, shift, closed, cashBal, credit] = await Promise.all([
       getSummary(monthRange(thisMonth())[0], monthRange(thisMonth())[1]),
       getSettings(),
       getCustomerBalances().catch(() => []),
@@ -29,9 +29,10 @@ export default function Dashboard() {
       sb().from('shifts').select('operator').is('ended_at', null).limit(1).then((r) => (r.error ? [] : (r.data as any[]))),
       sb().from('day_closures').select('day').eq('day', today).then((r) => (r.error ? [] : (r.data as any[]))),
       rpc<{ cash: number; card: number }>('cash_balance', { p_asof: today }).catch(() => null),
+      rpc<number>('credit_as_of', { p_date: today }).then(Number).catch(() => 0),
     ])
     const late = balances.filter((b) => (debtAgeDays(b, today) ?? 0) > cfg.overdue_days)
-    return { t, products, inv, debt, fm, cfg, late, fc, shift: shift[0]?.operator as string | undefined, closed: closed.length > 0, cashBal }
+    return { t, products, inv, debt, fm, cfg, late, fc, shift: shift[0]?.operator as string | undefined, closed: closed.length > 0, cashBal, credit }
   }, [today])
 
   const chart = useData(async () => {
@@ -56,7 +57,7 @@ export default function Dashboard() {
 
   if (main.loading && !main.data) return <Loading />
   if (main.error || !main.data) return <ErrorBox error={main.error ?? 'Қате'} retry={main.reload} />
-  const { t, products, inv, debt, fm, cfg, late, fc, shift, closed, cashBal } = main.data
+  const { t, products, inv, debt, fm, cfg, late, fc, shift, closed, cashBal, credit } = main.data
   const fuels = products.filter((p) => p.kind === 'fuel' && p.is_active)
   const invBy = Object.fromEntries(inv.map((i) => [i.product_id, i.balance]))
   const fuelStock = fuels.reduce((a, p) => a + (invBy[p.id] ?? 0), 0)
@@ -100,7 +101,7 @@ export default function Dashboard() {
         <Stat label="Бүгінгі шығын" value={fmtMoney(t.expenses)} tone="loss" />
         <Stat label="Жалпы пайда (бүгін)" value={fmtMoney(t.gross_profit)} tone={t.gross_profit < 0 ? 'loss' : 'profit'} />
         <Stat label="Таза пайда (бүгін)" value={fmtMoney(t.net_profit)} tone={t.net_profit < 0 ? 'loss' : 'profit'} />
-        <Stat label="Барлық адамдардың қарызы" value={fmtMoney(debt)} tone={debt > 0 ? 'loss' : 'default'} hint={<Link href="/debts" className="font-semibold text-accent">Қарыздарды ашу →</Link>} />
+        <Stat label="Барлық адамдардың қарызы" value={fmtMoney(debt)} tone={debt > 0 ? 'loss' : 'default'} hint={credit > 0 ? <span>Артық ақша (клиенттерде): <b className="text-profit">{fmtMoney(credit)}</b> · <Link href="/debts" className="font-semibold text-accent">ашу →</Link></span> : <Link href="/debts" className="font-semibold text-accent">Қарыздарды ашу →</Link>} />
         {cashBal && <div className="col-span-2 lg:col-span-3 xl:col-span-4">
           <Stat label="Ортақ касса (барлық колонкадан)" value={fmtMoney(Number(cashBal.cash) + Number(cashBal.card))}
             hint={<span className="flex flex-wrap gap-x-5">Қолма-қол: <b className="text-slate-700">{fmtMoney(Number(cashBal.cash))}</b> <span>Kaspi / карта: <b className="text-slate-700">{fmtMoney(Number(cashBal.card))}</b></span></span>} />

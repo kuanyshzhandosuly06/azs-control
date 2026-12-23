@@ -11,6 +11,7 @@ import { sb } from '@/lib/supabase/client'
 import { buildLedger, debtStatus, type DebtRow } from '@/lib/calc'
 import { exportExcel, exportPdf, exportReceipt } from '@/lib/export'
 import { debtReminderLink } from '@/lib/notify'
+import AdvanceModal from '@/components/AdvanceModal'
 import { M, L, type Section } from '@/lib/reports'
 import { fmtDate, fmtLiters, fmtMoney, todayISO } from '@/lib/format'
 import { REPAY_LABEL } from '@/lib/labels'
@@ -23,6 +24,7 @@ export default function CustomerCard() {
   const [edit, setEdit] = useState<{ name: string; phone: string; car: string } | null>(null)
   const [delPay, setDelPay] = useState<string | null>(null)
   const [delDebt, setDelDebt] = useState<string | null>(null)
+  const [adv, setAdv] = useState(false)
   const { busy, run } = useAction()
   const toast = useToast()
 
@@ -39,7 +41,7 @@ export default function CustomerCard() {
     const cust = { ...c.data, total_debt: Number(c.data.total_debt), total_paid: Number(c.data.total_paid), balance: Number(c.data.balance), liters: Number(c.data.liters) } as DebtRow
     const ledger = buildLedger(
       (d.data as any[]).map((x) => ({ id: x.id, debt_date: x.debt_date, product_name: x.sale_id ? (x.products?.name ?? '') : 'Бұрынғы қарыз', manual: !x.sale_id, liters: Number(x.liters), amount: Number(x.amount), created_at: x.created_at })),
-      (p.data as any[]).map((x) => ({ id: x.id, paid_at: x.paid_at, amount: Number(x.amount), method: x.method, note: x.note, created_at: x.created_at })),
+      (p.data as any[]).map((x) => ({ id: x.id, paid_at: x.paid_at, amount: Number(x.amount), method: x.method, note: x.is_advance ? (x.note ? `Артық ақша: ${x.note}` : 'Артық ақша (сдача)') : x.note, created_at: x.created_at })),
     )
     return { cust, ledger }
   }, [id])
@@ -69,13 +71,14 @@ export default function CustomerCard() {
         <button className="btn-ghost" onClick={() => exportExcel(fname, sections()).catch(() => toast('err', 'Excel жасау мүмкін болмады'))}><Icon name="download" className="h-4 w-4" /> Excel</button>
         <button className="btn-ghost" onClick={() => exportPdf(fname, `Қарыз тарихы: ${cust.full_name}`, `Қалған қарыз: ${fmtMoney(cust.balance)}`, sections(), { landscape: false }).catch(() => toast('err', 'PDF жасау мүмкін болмады'))}><Icon name="download" className="h-4 w-4" /> PDF</button>
         {cust.balance > 0 && debtReminderLink(cust.full_name, cust.phone, cust.balance) && <a className="btn-ghost" href={debtReminderLink(cust.full_name, cust.phone, cust.balance)!} target="_blank" rel="noreferrer">WhatsApp: еске салу</a>}
+        <button className="btn-ghost" onClick={() => setAdv(true)}>Сдача / артық ақша</button>
         <button className="btn-primary" onClick={openPay} disabled={cust.balance <= 0}>Қарызды өтеу</button>
       </PageHeader>
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Жалпы қарыз алған" value={fmtMoney(cust.total_debt)} hint={fmtLiters(cust.liters)} />
         <Stat label="Қайтарған ақша" value={fmtMoney(cust.total_paid)} tone="profit" hint={cust.last_payment_date ? `Соңғы төлем: ${fmtDate(cust.last_payment_date)}` : undefined} />
-        <Stat label="Қазіргі қалған қарызы" value={fmtMoney(cust.balance)} tone={cust.balance > 0 ? 'loss' : 'profit'} big />
+        <Stat label={cust.balance < 0 ? 'Клиенттің артық ақшасы (кассада)' : 'Қазіргі қалған қарызы'} value={fmtMoney(Math.abs(cust.balance))} tone={cust.balance > 0 ? 'loss' : 'profit'} big hint={cust.balance < 0 ? 'Келесі қарызға автоматты есептеледі' : undefined} />
         <div className="panel flex flex-col justify-center p-4"><span className="lbl">Төлем жағдайы</span><div><Chip tone={st.tone}>{st.label}</Chip></div></div>
       </div>
 
@@ -104,6 +107,8 @@ export default function CustomerCard() {
           </div>
         )}
       </Card>
+
+      {adv && <AdvanceModal customers={[cust]} customer={cust} onClose={() => setAdv(false)} onDone={() => { setAdv(false); reload() }} />}
 
       {pay && (
         <Modal open title="Қарызды өтеу" onClose={() => setPay(null)}>

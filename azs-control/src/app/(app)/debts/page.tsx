@@ -6,6 +6,7 @@ import Icon from '@/components/Icon'
 import { useAction, useData, useToast } from '@/lib/hooks'
 import { getCustomerBalances, getProducts } from '@/lib/api'
 import DebtBatch from '@/components/DebtBatch'
+import AdvanceModal from '@/components/AdvanceModal'
 import { sb } from '@/lib/supabase/client'
 import { debtAgeDays, debtStatus, searchCustomers, sortCustomers, type DebtSort } from '@/lib/calc'
 import { getSettings } from '@/lib/settings'
@@ -20,6 +21,7 @@ export default function DebtsPage() {
   const [onlyDebt, setOnlyDebt] = useState(true)
   const [onlyOverdue, setOnlyOverdue] = useState(false)
   const [batch, setBatch] = useState(false)
+  const [adv, setAdv] = useState(false)
   const [add, setAdd] = useState<{ name: string; phone: string; car: string } | null>(null)
   const { busy, run } = useAction()
   const toast = useToast()
@@ -30,7 +32,7 @@ export default function DebtsPage() {
     const all = data?.rows ?? []
     const od = data?.cfg.overdue_days ?? 30
     const base = q.trim() ? searchCustomers(all, q) : all
-    let r = onlyDebt && !q.trim() ? base.filter((x) => x.balance > 0) : base
+    let r = onlyDebt && !q.trim() ? base.filter((x) => x.balance !== 0) : base
     if (onlyOverdue) r = r.filter((x) => (debtAgeDays(x, today) ?? 0) > od)
     return sortCustomers(r, sort)
   }, [data, q, sort, onlyDebt, onlyOverdue, today])
@@ -43,6 +45,8 @@ export default function DebtsPage() {
   const isLate = (r: (typeof all)[number]) => (debtAgeDays(r, today) ?? 0) > od
   const totalDebt = all.reduce((a, r) => a + Math.max(r.balance, 0), 0)
   const debtors = all.filter((r) => r.balance > 0).length
+  const credits = all.filter((r) => r.balance < 0)
+  const creditSum = credits.reduce((a, r) => a - r.balance, 0)
   const late = all.filter(isLate)
 
   const section = (): Section => ({
@@ -58,6 +62,7 @@ export default function DebtsPage() {
         <button className="btn-ghost" onClick={() => exportExcel(`Қарыздар_${todayISO()}`, [section()]).catch(() => toast('err', 'Excel жасау мүмкін болмады'))}><Icon name="download" className="h-4 w-4" /> Excel</button>
         <button className="btn-ghost" onClick={() => exportPdf(`Қарыздар_${todayISO()}`, 'Қарыздар тізімі', `Барлық қалған қарыз: ${fmtMoney(totalDebt)}`, [section()], { landscape: true }).catch(() => toast('err', 'PDF жасау мүмкін болмады'))}><Icon name="download" className="h-4 w-4" /> PDF</button>
         <button className="btn-ghost" onClick={() => setAdd({ name: '', phone: '', car: '' })}>+ Жаңа клиент</button>
+        <button className="btn-ghost" onClick={() => setAdv(true)}>+ Сдача / артық ақша</button>
         <button className="btn-primary" onClick={() => setBatch(true)}>+ Бірнеше адамға қарыз</button>
       </PageHeader>
 
@@ -71,6 +76,7 @@ export default function DebtsPage() {
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="Барлық адамдардың жалпы қарызы" value={fmtMoney(totalDebt)} tone="loss" big />
         <Stat label="Қарызы бар адамдар" value={debtors} hint={late.length > 0 ? <span className="font-semibold text-loss">Кешіккен ({od} күннен асқан): {late.length} адам · {fmtMoney(late.reduce((a, r) => a + r.balance, 0))}</span> : `Барлық клиент: ${all.length}`} />
+        {creditSum > 0 && <Stat label="Клиенттерде артық ақша (кассада тұр)" value={fmtMoney(creditSum)} tone="profit" hint={`${credits.length} адам`} />}
         <div className="panel col-span-2 p-4 lg:col-span-1">
           <span className="lbl">Сұрыптау</span>
           <Tabs value={sort} onChange={setSort} items={[{ id: 'balance', label: 'Ең көп қарыз' }, { id: 'recent', label: 'Соңғы алғандар' }, { id: 'name', label: 'Аты бойынша' }]} />
@@ -93,7 +99,7 @@ export default function DebtsPage() {
                       <tr key={r.id} className="cursor-pointer">
                         <td><Link href={`/debts/${r.id}`} className="block font-semibold text-navy-800 hover:text-accent">{r.full_name}</Link></td>
                         <td>{r.phone ?? '—'}</td><td>{r.car_number ?? '—'}</td>
-                        <td className={`num text-base font-bold ${r.balance > 0 ? 'text-loss' : 'text-slate-400'}`}>{fmtMoney(r.balance)}</td>
+                        <td className={`num text-base font-bold ${r.balance > 0 ? 'text-loss' : r.balance < 0 ? 'text-profit' : 'text-slate-400'}`}>{r.balance < 0 ? `+${fmtMoney(-r.balance)} артық` : fmtMoney(r.balance)}</td>
                         <td>{fmtDate(r.last_debt_date)}</td>
                         <td><Chip tone={s.tone}>{s.label}</Chip>{isLate(r) && <span className="ml-1"><Chip tone="orange">Кешікті · {debtAgeDays(r, today)} күн</Chip></span>}</td>
                         <td className="text-right">{r.balance > 0 && debtReminderLink(r.full_name, r.phone, r.balance) && <a className="btn-ghost btn-sm" href={debtReminderLink(r.full_name, r.phone, r.balance)!} target="_blank" rel="noreferrer">WhatsApp</a>}</td>
@@ -108,6 +114,7 @@ export default function DebtsPage() {
         )}
       </Card>
 
+      {adv && <AdvanceModal customers={all} onClose={() => setAdv(false)} onDone={() => { setAdv(false); reload() }} />}
       {batch && <DebtBatch customers={all} products={data.products} onClose={() => setBatch(false)} onDone={() => { setBatch(false); reload() }} />}
 
       {add && (

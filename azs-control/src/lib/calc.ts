@@ -59,6 +59,7 @@ export function debtAgeDays(r: Pick<DebtRow, 'balance' | 'oldest_unpaid_date'>, 
 export type DebtSort = 'balance' | 'recent' | 'name'
 
 export function debtStatus(r: Pick<DebtRow, 'balance' | 'total_debt'>): { label: string; tone: 'red' | 'green' | 'gray' } {
+  if (r.balance < 0) return { label: 'Артық ақшасы бар', tone: 'green' }
   if (r.total_debt <= 0) return { label: 'Қарызы жоқ', tone: 'gray' }
   if (r.balance <= 0) return { label: 'Толық төленген', tone: 'green' }
   if (r.balance < r.total_debt) return { label: 'Жартылай төленген', tone: 'red' }

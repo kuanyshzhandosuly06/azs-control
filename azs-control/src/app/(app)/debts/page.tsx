@@ -4,9 +4,10 @@ import Link from 'next/link'
 import { PageHeader, Card, Modal, Field, Stat, Loading, ErrorBox, Empty, Chip, Tabs } from '@/components/ui'
 import Icon from '@/components/Icon'
 import { useAction, useData, useToast } from '@/lib/hooks'
-import { getCustomerBalances, getProducts } from '@/lib/api'
+import { getCustomerBalances, getProducts, rpc } from '@/lib/api'
 import DebtBatch from '@/components/DebtBatch'
 import AdvanceModal from '@/components/AdvanceModal'
+import AssignUnnamed from '@/components/AssignUnnamed'
 import { sb } from '@/lib/supabase/client'
 import { debtAgeDays, debtStatus, searchCustomers, sortCustomers, type DebtSort } from '@/lib/calc'
 import { getSettings } from '@/lib/settings'
@@ -22,10 +23,11 @@ export default function DebtsPage() {
   const [onlyOverdue, setOnlyOverdue] = useState(false)
   const [batch, setBatch] = useState(false)
   const [adv, setAdv] = useState(false)
+  const [asg, setAsg] = useState<{ day: string; amount: number } | null>(null)
   const [add, setAdd] = useState<{ name: string; phone: string; car: string } | null>(null)
   const { busy, run } = useAction()
   const toast = useToast()
-  const { data, error, loading, reload } = useData(async () => ({ rows: await getCustomerBalances(), cfg: await getSettings(), products: await getProducts() }))
+  const { data, error, loading, reload } = useData(async () => ({ rows: await getCustomerBalances(), cfg: await getSettings(), products: await getProducts(), unnamed: await rpc<{ day: string; amount: number }[]>('unnamed_debt_days').catch(() => []) }))
   const today = todayISO()
 
   const rows = useMemo(() => {
@@ -114,6 +116,7 @@ export default function DebtsPage() {
         )}
       </Card>
 
+      {asg && <AssignUnnamed day={asg.day} remaining={asg.amount} customers={all} onClose={() => setAsg(null)} onDone={() => { setAsg(null); reload() }} />}
       {adv && <AdvanceModal customers={all} onClose={() => setAdv(false)} onDone={() => { setAdv(false); reload() }} />}
       {batch && <DebtBatch customers={all} products={data.products} onClose={() => setBatch(false)} onDone={() => { setBatch(false); reload() }} />}
 

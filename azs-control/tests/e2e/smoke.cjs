@@ -305,7 +305,7 @@ const nb = (s) => s.replace(/ /g, ' ')
   const nEnds = await ends.count()
   ok(nEnds >= 3, 'сатылым бетінде 3 колонканың күндік есебі бар')
   for (let i = 0; i < nEnds; i++) {
-    const st = Number(await ends.nth(i).locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]//input').inputValue())
+    const st = Number(await ends.nth(i).locator('xpath=ancestor::div[contains(@class,"rounded-xl")][1]//input').first().inputValue())
     await ends.nth(i).fill(String(st + 10))
   }
   await page.getByLabel('Kaspi Gold сомасы').fill('1000')

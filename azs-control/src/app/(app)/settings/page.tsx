@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PageHeader, Card, Field, Alert, Loading, ErrorBox, Empty, Chip } from '@/components/ui'
 import Icon from '@/components/Icon'
 import { useAction, useData, useToast } from '@/lib/hooks'
@@ -104,6 +104,26 @@ function Password() {
   )
 }
 
+function Snapshots() {
+  const { busy, run } = useAction()
+  const [days, setDays] = useState<string[]>([])
+  const [persisted, setPersisted] = useState<boolean | null>(null)
+  useEffect(() => { void mode.snapshots!.list().then(setDays); void mode.snapshots!.persisted().then(setPersisted) }, [])
+  return (
+    <div className="mt-4 border-t border-slate-200 pt-4">
+      <h3 className="mb-1 text-sm font-bold text-navy-800">Автоматты ішкі көшірме (соңғы 7 күн)</h3>
+      <p className="mb-2 text-sm text-slate-600">Қолданба күніне бір рет осы құрылғыда көшірме жасайды. Деректер қателесіп бұзылса, осы жерден қайтаруға болады. Сақтау қорғанысы: <b>{persisted === null ? '…' : persisted ? 'қосулы' : 'қосылмаған (браузер деректерді тазалауы мүмкін)'}</b>.</p>
+      {days.length === 0 ? <p className="text-sm text-slate-500">Әзірге көшірме жоқ (бірінші сатылымнан кейін пайда болады).</p> : (
+        <div className="flex flex-wrap gap-2">
+          {days.map((d) => (
+            <button key={d} className="btn-ghost btn-sm" disabled={busy} onClick={() => { if (!window.confirm(`Қазіргі деректер ${d} күнгі көшірмемен ауыстырылады. Жалғастырамыз ба?`)) return; run(async () => { await mode.snapshots!.restore(d); window.location.reload(); return true }, 'Қалпына келтірілді') }}>{d}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Backup() {
   const { busy, run } = useAction()
   const toast = useToast()
@@ -113,7 +133,7 @@ function Backup() {
       <p className="mb-3 text-sm text-slate-600">Барлық деректерді (сатылым, қойма, қарыз, шығын, тарих) файлға жүктеп алыңыз. Файлды қауіпсіз жерде сақтаңыз — онда құпия қаржылық ақпарат бар.
         {mode.offline ? 'Деректер осы құрылғының браузерінде сақталады: браузер деректерін тазаласаңыз, олар жойылады, сондықтан көшірмені жиі сақтап тұрыңыз.' : 'Сонымен қатар Supabase өз тарапынан деректер базасының автоматты көшірмесін жасайды (Supabase Dashboard → Database → Backups).'}</p>
       <div className="flex flex-wrap gap-2">
-        <button className="btn-dark" disabled={busy} onClick={() => run(async () => { downloadJson(`azs-control-көшірме-${todayISO()}.json`, await get()) }, 'Көшірме жүктелді')}><Icon name="download" className="h-4 w-4" /> JSON көшірме</button>
+        <button className="btn-dark" disabled={busy} onClick={() => run(async () => { const d = await get(); const n = `azs-control-көшірме-${todayISO()}.json`; if (mode.saveFile) await mode.saveFile(n, d); else downloadJson(n, d) }, 'Көшірме сақталды')}><Icon name="download" className="h-4 w-4" /> JSON көшірме</button>
         <button className="btn-ghost" disabled={busy} onClick={() => run(async () => {
           const b = await get()
           const sections: Section[] = Object.entries(b).filter(([, v]) => Array.isArray(v) && (v as any[]).length).map(([k, v]) => {
@@ -125,6 +145,7 @@ function Backup() {
           await exportExcel(`azs-control-көшірме-${todayISO()}`, sections)
         }, 'Excel көшірме жүктелді')}><Icon name="download" className="h-4 w-4" /> Excel көшірме</button>
       </div>
+      {mode.snapshots && <Snapshots />}
       {mode.importBackup && (
         <div className="mt-4 border-t border-slate-200 pt-4">
           <h3 className="mb-1 text-sm font-bold text-navy-800">Көшірмеден қалпына келтіру (басқа құрылғыдан)</h3>

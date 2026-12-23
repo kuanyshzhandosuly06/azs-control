@@ -78,10 +78,31 @@ function InstallBanner() {
   )
 }
 
+import { mode } from '@/lib/mode'
+import { requestPersist, isPersisted, takeSnapshot, listSnapshots, restoreSnapshot, saveFile, daysSinceBackup, hasData, getBackupData } from './safety'
+mode.saveFile = saveFile
+mode.snapshots = { list: listSnapshots, restore: restoreSnapshot, persisted: isPersisted }
+
+// Көшірме жасау туралы еске салу (1 күннен ескі болса)
+function BackupReminder() {
+  const [show, setShow] = useState(false)
+  useEffect(() => { void hasData().then((d) => setShow(d && daysSinceBackup() >= 1)) }, [])
+  if (!show) return null
+  return (
+    <div className="fixed inset-x-3 top-3 z-50 rounded-xl bg-orange-50 p-3 text-sm text-navy-800 shadow-xl">
+      <b>Деректер көшірмесін сақтаңыз.</b> Соңғы көшірмеден бері бір күннен астам өтті.
+      <div className="mt-2 flex gap-3">
+        <button className="btn-primary btn-sm" onClick={async () => { await saveFile(`azs-control-көшірме-${new Date().toISOString().slice(0, 10)}.json`, await getBackupData()); setShow(daysSinceBackup() >= 1) }}>Қазір сақтау</button>
+        <button className="text-slate-500 underline" onClick={() => setShow(false)}>Кейін</button>
+      </div>
+    </div>
+  )
+}
+
 function Boot() {
   const [ready, setReady] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { getDb().then(() => { ;(window as unknown as Record<string, unknown>).__azsReady = true; setReady(true) }).catch((e) => setErr(String(e?.message ?? e))) }, [])
+  useEffect(() => { getDb().then(() => { ;(window as unknown as Record<string, unknown>).__azsReady = true; void requestPersist(); void takeSnapshot(); setReady(true) }).catch((e) => setErr(String(e?.message ?? e))) }, [])
   useEffect(() => { if (!window.location.hash) history.replaceState(null, '', '#/') }, [])
   if (err) return <div className="m-6 max-w-xl rounded-xl bg-red-50 p-5 text-red-800">Деректер базасын іске қосу мүмкін болмады: {err}. Chrome, Edge, Safari немесе Firefox-тың жаңа нұсқасын қолданыңыз.</div>
   if (!ready) return (
@@ -90,7 +111,7 @@ function Boot() {
       <div className="text-sm">AZS CONTROL іске қосылуда… (алғашқы ашылуда бірнеше секунд кетеді)</div>
     </div>
   )
-  return <><Router /><InstallBanner /></>
+  return <><Router /><BackupReminder /><InstallBanner /></>
 }
 
 createRoot(document.getElementById('root')!).render(

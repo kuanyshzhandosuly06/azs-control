@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Card, Field, Loading, ErrorBox, Alert, Confirm } from '@/components/ui'
 import { DateInput } from '@/components/DateInput'
 import { useAction, useData } from '@/lib/hooks'
@@ -26,6 +26,9 @@ export default function DayReport() {
   const [amt, setAmt] = useState('')
   const [delDay, setDelDay] = useState(false)
   const [repay, setRepay] = useState(false)
+  const [view, setViewState] = useState<'table' | 'cards'>('table')
+  useEffect(() => { try { const v = localStorage.getItem('azs_dr_view'); if (v === 'cards' || v === 'table') setViewState(v) } catch {} }, [])
+  const setView = (v: 'table' | 'cards') => { setViewState(v); try { localStorage.setItem('azs_dr_view', v) } catch {} }
   const [adv, setAdv] = useState(false)
   const { busy, run } = useAction()
 
@@ -102,9 +105,71 @@ export default function DayReport() {
       <Card title="Күндік есеп">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <div className="w-44"><Field label="Күні"><DateInput className="inp" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field></div>
+          <div className="flex overflow-hidden rounded-xl border border-slate-200 text-sm font-semibold"><button type="button" className={`px-3 py-2 ${view === 'table' ? 'bg-navy-800 text-white' : 'bg-white text-slate-600'}`} onClick={() => setView('table')}>Кесте (тетрадь)</button><button type="button" className={`px-3 py-2 ${view === 'cards' ? 'bg-navy-800 text-white' : 'bg-white text-slate-600'}`} onClick={() => setView('cards')}>Карточкалар</button></div>
           {alreadySaved && <div className="flex-1"><Alert tone="info">Бұл күннің есебі сақталған. Түзету үшін алдымен жойып, қайта енгізіңіз. <button className="ml-2 font-semibold text-loss underline" onClick={() => setDelDay(true)}>Күн есебін жою</button></Alert></div>}
         </div>
 
+        {view === 'table' ? (
+          <>
+        <div className="overflow-x-auto">
+          <table className="tbl text-center">
+            <thead>
+              <tr>
+                <th rowSpan={2} className="text-left">Күні</th>
+                {dispensers.map((d) => <th key={d.id} colSpan={2}>{d.name}<div className="text-xs font-semibold text-accent-dark">{products.find((p) => p.id === d.product_id)?.name}</div></th>)}
+                <th rowSpan={2} className="num">Ортақ касса</th><th rowSpan={2} className="num">Kaspi Gold</th><th rowSpan={2} className="num">Қарыз</th><th rowSpan={2} className="num">Қолма-қол</th>
+              </tr>
+              <tr>{dispensers.map((d) => <><th key={d.id + 'a'} className="text-xs">Цифр</th><th key={d.id + 'b'} className="text-xs">Литр</th></>)}</tr>
+            </thead>
+            <tbody>
+              {hist.map((h) => (
+                <tr key={h.day} className="text-slate-600">
+                  <td className="whitespace-nowrap text-left">{fmtDate(h.day)}</td>
+                  {h.per.map((x, i) => <><td key={i + 'a'} className="tabular-nums">{x ? fmtLiters(x.end).replace(' л', '') : '—'}</td><td key={i + 'b'} className="tabular-nums">{x ? fmtLiters(x.liters).replace(' л', '') : '—'}</td></>)}
+                  <td className="num font-semibold">{h.sp ? fmtMoney(h.sp.revenue) : '—'}</td><td className="num">{h.sp ? fmtMoney(h.sp.card) : '—'}</td><td className="num text-loss">{h.sp ? fmtMoney(h.sp.debt_sales) : '—'}</td><td className="num">{h.sp ? fmtMoney(h.sp.cash) : '—'}</td>
+                </tr>
+              ))}
+              {alreadySaved ? (
+                <tr className="bg-profit-soft font-semibold">
+                  <td className="whitespace-nowrap text-left">{fmtDate(date)}</td>
+                  {dispensers.map((d) => { const rs = dayReadings.filter((r) => r.dispenser_id === d.id); const end = rs.length ? rs[rs.length - 1].end : null; return <><td key={d.id + 'a'} className="tabular-nums">{end == null ? '—' : fmtLiters(end).replace(' л', '')}</td><td key={d.id + 'b'} className="tabular-nums">{fmtLiters(rs.reduce((a, r) => a + r.liters, 0)).replace(' л', '')}</td></> })}
+                  {(() => { const sp = series.find((x) => x.bucket === date); return <><td className="num">{sp ? fmtMoney(sp.revenue) : '—'}</td><td className="num">{sp ? fmtMoney(sp.card) : '—'}</td><td className="num text-loss">{sp ? fmtMoney(sp.debt_sales) : '—'}</td><td className="num">{sp ? fmtMoney(sp.cash) : '—'}</td></> })()}
+                </tr>
+              ) : (
+                <tr className="bg-accent-soft/60 align-top">
+                  <td className="whitespace-nowrap text-left font-bold">{fmtDate(date)}</td>
+                  {rows.map(({ d, p, l, sRaw, pRaw, liters: lt, sum }) => (
+                    <><td key={d.id + 'a'} className="min-w-[8.5rem]">
+                      <input inputMode="decimal" aria-label={`${d.name} кешегі цифр`} className="inp mb-1 !py-1 text-center text-xs text-slate-500" value={sRaw} onChange={(e) => upd(d.id, { start: e.target.value })} />
+                      <input inputMode="decimal" aria-label={`${d.name} бүгінгі цифр`} placeholder="бүгін" className="inp !py-1.5 text-center font-bold" value={l.end} onChange={(e) => upd(d.id, { end: e.target.value })} />
+                    </td>
+                    <td key={d.id + 'b'} className="min-w-[6rem]">
+                      <div className="font-bold tabular-nums">{Number.isFinite(lt) && l.end.trim() ? fmtLiters(lt).replace(' л', '') : '—'}</div>
+                      <input inputMode="decimal" aria-label={`${d.name} бағасы`} className="inp mt-1 !py-1 text-center text-xs" title="Бір литр бағасы" value={pRaw} onChange={(e) => upd(d.id, { price: e.target.value })} />
+                      <div className="mt-1 text-xs tabular-nums text-slate-600">{sum > 0 ? fmtMoney(sum) : ''}</div>
+                    </td></>
+                  ))}
+                  <td className="num min-w-[7rem] text-lg font-extrabold">{fmtMoney(total)}</td>
+                  <td className="min-w-[7rem]"><input inputMode="decimal" aria-label="Kaspi Gold сомасы" placeholder="0" className="inp text-right" value={card} onChange={(e) => setCard(e.target.value)} /></td>
+                  <td className="min-w-[7rem]"><input inputMode="decimal" aria-label="Қарыз сомасы" placeholder="0" className="inp text-right" value={debt} onChange={(e) => setDebt(e.target.value)} /></td>
+                  <td className={`num min-w-[7rem] text-lg font-extrabold ${cash < 0 ? 'text-loss' : 'text-profit'}`}>{fmtMoney(cash)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {!alreadySaved && (
+          <div className="mt-4 grid gap-3 lg:grid-cols-5">
+            <div className="rounded-xl bg-navy-800 p-4 text-white lg:col-span-2"><div className="text-xs uppercase tracking-wide text-slate-300">Ортақ касса (барлық колонка)</div><div className="text-3xl font-extrabold tabular-nums">{fmtMoney(total)}</div><div className="text-sm text-slate-300">{fmtLiters(liters)}</div></div>
+            <div className="rounded-xl bg-slate-50 p-4"><div className="text-xs font-semibold uppercase text-slate-500">Kaspi Gold</div><div className="text-xl font-extrabold tabular-nums">{fmtMoney(cardN)}</div></div>
+            <div className="rounded-xl bg-loss-soft p-4"><div className="text-xs font-semibold uppercase text-slate-500">Қарыз</div><div className="text-xl font-extrabold tabular-nums text-loss">{fmtMoney(debtN)}</div></div>
+            <div className="rounded-xl bg-profit-soft p-4"><div className="text-xs font-semibold uppercase text-slate-500">Қолма-қол</div><div className={`text-xl font-extrabold tabular-nums ${cash < 0 ? 'text-loss' : 'text-profit'}`}>{fmtMoney(cash)}</div></div>
+          </div>
+        )}
+          </>
+        ) : (
+          <>
         {/* 1. Әр колонканың есебі — бір бетте, астыға-астыға */}
         <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">1. Колонкалар бойынша</div>
         <div className="grid gap-3 md:grid-cols-3">
@@ -169,6 +234,8 @@ export default function DayReport() {
             </>
           )
         })()}
+          </>
+        )}
         {errs.length > 0 && <div className="mt-3 space-y-1">{errs.map((e) => <Alert key={e} tone="warn">{e}</Alert>)}</div>}
         {!alreadySaved && (
           <button className="btn-primary mt-4 w-full sm:w-auto" disabled={busy || !canSave} onClick={async () => {
@@ -179,7 +246,7 @@ export default function DayReport() {
         )}
       </Card>
 
-      {hist.length > 0 && (
+      {view === 'cards' && hist.length > 0 && (
         <div className="mt-4">
           <Card title="Алдыңғы күндер (тетрадь)">
             <div className="overflow-x-auto">

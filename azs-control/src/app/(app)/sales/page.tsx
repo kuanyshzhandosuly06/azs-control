@@ -34,7 +34,7 @@ function SalesInner() {
   const [productF, setProductF] = useState('')
   const [payF, setPayF] = useState('')
   const [form, setForm] = useState<FormState | null>(null)
-  const [showList, setShowList] = useState(false)
+  const [showList, setShowList] = useState(true)
   const [del, setDel] = useState<SaleRow | null>(null)
   const { busy, run } = useAction()
 
@@ -103,7 +103,7 @@ function SalesInner() {
 
       <div className="mb-6"><DayReport /></div>
 
-      <button className="btn-ghost mb-3" onClick={() => setShowList(!showList)}>{showList ? 'Сатылымдар тізімін жасыру' : 'Жеке сатылымдар тізімін көрсету (май, қолмен енгізу)'}</button>
+      <button className="btn-ghost mb-3" onClick={() => setShowList(!showList)}>{showList ? 'Сатылымдар тізімін жасыру' : 'Сатылымдар тізімін көрсету'}</button>
       {showList && <Card title="Сатылымдар тізімі">
         <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Field label="Басталу күні"><DateInput className="inp" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>

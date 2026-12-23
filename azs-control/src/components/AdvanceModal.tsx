@@ -10,12 +10,12 @@ import type { DebtRow } from '@/lib/calc'
 const num = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
 
 /** Сдача / артық қалдырылған ақшаны қабылдау (клиенттің алдын ала төлемі) */
-export default function AdvanceModal({ customers, customer, onClose, onDone }: { customers: DebtRow[]; customer?: DebtRow; onClose: () => void; onDone: () => void }) {
+export default function AdvanceModal({ customers, customer, date: initDate, onClose, onDone }: { customers: DebtRow[]; customer?: DebtRow; date?: string; onClose: () => void; onDone: () => void }) {
   const [name, setName] = useState(customer?.full_name ?? '')
   const [id, setId] = useState(customer?.id ?? '')
   const [amount, setAmount] = useState('')
   const [method, setMethod] = useState<'cash' | 'card'>('cash')
-  const [date, setDate] = useState(todayISO())
+  const [date, setDate] = useState(initDate ?? todayISO())
   const [note, setNote] = useState('')
   const { busy, run } = useAction()
   const cur = customers.find((c) => c.id === id)

@@ -5,6 +5,8 @@ import { DateInput } from '@/components/DateInput'
 import { useAction, useData } from '@/lib/hooks'
 import { getCustomerBalances, getDispensers, getProducts, getSeries, rpc } from '@/lib/api'
 import { sb } from '@/lib/supabase/client'
+import RepayModal from '@/components/RepayModal'
+import AdvanceModal from '@/components/AdvanceModal'
 import { fmtDate, fmtLiters, fmtMoney, round2, todayISO } from '@/lib/format'
 
 const num = (s: string | undefined) => (s == null || s.trim() === '' ? NaN : Number(s.replace(',', '.')))
@@ -12,6 +14,7 @@ const addDays = (iso: string, d: number) => { const t = new Date(iso + 'T12:00:0
 const nf = (x: number) => x.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
 type Line = { start?: string; end: string; price?: string }
 type Named = { id: string; name: string; amount: number }
+type Pay = { id: string; name: string; amount: number; method: 'cash' | 'card'; advance: boolean }
 
 /** Тетрадь сияқты күндік есеп: әр колонканың кешегі/бүгінгі цифры → литр → сома → Kaspi Gold / қарыз / қолма-қол */
 export default function DayReport() {
@@ -22,26 +25,30 @@ export default function DayReport() {
   const [nm, setNm] = useState('')
   const [amt, setAmt] = useState('')
   const [delDay, setDelDay] = useState(false)
+  const [repay, setRepay] = useState(false)
+  const [adv, setAdv] = useState(false)
   const { busy, run } = useAction()
 
   const { data, error, loading, reload } = useData(async () => {
     const from = addDays(date, -40)
-    const [dispensers, products, rd, series, unnamed, named, customers] = await Promise.all([
+    const [dispensers, products, rd, series, unnamed, named, customers, pays] = await Promise.all([
       getDispensers(), getProducts(),
       sb().from('dispenser_readings').select('*').gte('reading_date', from).order('reading_date', { ascending: true }).order('created_at', { ascending: true }),
       getSeries(from, addDays(date, 0), 'day'),
       rpc<{ day: string; amount: number }[]>('unnamed_debt_days').catch(() => []),
       sb().from('customer_debts').select('id, amount, debt_date, note, customers(full_name)').eq('debt_date', date).eq('note', 'Күндік есептен бөлінді'),
       getCustomerBalances(),
+      sb().from('debt_payments').select('id, amount, method, is_advance, paid_at, customers(full_name)').eq('paid_at', date),
     ])
     if (rd.error) throw new Error(rd.error.message)
     const readings = (rd.data as any[]).map((r) => ({ dispenser_id: r.dispenser_id as string, date: String(r.reading_date).slice(0, 10), start: Number(r.start_reading), end: Number(r.end_reading), liters: Number(r.liters) }))
     const namedRows: Named[] = ((named.data as any[]) ?? []).map((r) => ({ id: r.id, name: r.customers?.full_name ?? '', amount: Number(r.amount) }))
-    return { dispensers: dispensers.filter((d) => d.is_active), products, readings, series, unnamed, namedRows, customers }
+    const payRows: Pay[] = ((pays.data as any[]) ?? []).map((r) => ({ id: r.id, name: r.customers?.full_name ?? '', amount: Number(r.amount), method: r.method, advance: !!r.is_advance }))
+    return { dispensers: dispensers.filter((d) => d.is_active), products, readings, series, unnamed, namedRows, customers, payRows }
   }, [date])
   if (loading && !data) return <Loading />
   if (error || !data) return <ErrorBox error={error ?? 'Қате'} retry={reload} />
-  const { dispensers, products, readings, series, unnamed, namedRows, customers } = data
+  const { dispensers, products, readings, series, unnamed, namedRows, customers, payRows } = data
 
   const dayReadings = readings.filter((r) => r.date === date)
   const alreadySaved = dayReadings.length > 0
@@ -233,6 +240,48 @@ export default function DayReport() {
           </Card>
         </div>
       )}
+
+      <div className="mt-4">
+        <Card title={`5. Қарыз қайтарылды және артық ақша — ${fmtDate(date)}`}>
+          {(() => {
+            const sp = alreadySaved ? series.find((x) => x.bucket === date) : null
+            const sCash = sp ? sp.cash : Math.max(cash, 0), sCard = sp ? sp.card : cardN
+            const sum = (f: (x: Pay) => boolean, m: 'cash' | 'card') => round2(payRows.filter((x) => f(x) && x.method === m).reduce((a, x) => a + x.amount, 0))
+            const rCash = sum((x) => !x.advance, 'cash'), rCard = sum((x) => !x.advance, 'card')
+            const aCash = sum((x) => x.advance, 'cash'), aCard = sum((x) => x.advance, 'card')
+            const allCash = round2(sCash + rCash + aCash), allCard = round2(sCard + rCard + aCard)
+            return (
+              <>
+                {payRows.length > 0 ? (
+                  <ul className="mb-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                    {payRows.map((r) => (
+                      <li key={r.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                        <span><span className="font-medium">{r.name}</span> <span className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold ${r.advance ? 'bg-profit-soft text-profit' : 'bg-slate-100 text-slate-600'}`}>{r.advance ? 'артық ақша' : 'қарыз қайтарды'}</span></span>
+                        <span className="tabular-nums"><b>{fmtMoney(r.amount)}</b> <span className="text-xs text-slate-500">{r.method === 'card' ? 'Kaspi Gold' : 'қолма-қол'}</span></span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="mb-3 text-sm text-slate-500">Бұл күні қарыз қайтарылмаған, артық ақша қалдырылмаған.</p>}
+                <div className="mb-3 flex flex-wrap gap-2">
+                  <button className="btn-ghost" onClick={() => setRepay(true)}>+ Қарыз қайтарды</button>
+                  <button className="btn-ghost" onClick={() => setAdv(true)}>+ Сдача / артық ақша</button>
+                </div>
+                <div className="rounded-xl bg-navy-800 p-4 text-white">
+                  <div className="text-xs uppercase tracking-wide text-slate-300">Күнгі кассаға түскен барлық ақша</div>
+                  <div className="mt-1 grid grid-cols-3 gap-2 text-center sm:text-left">
+                    <div><div className="text-xs text-slate-300">Қолма-қол</div><div className="text-xl font-extrabold tabular-nums">{fmtMoney(allCash)}</div></div>
+                    <div><div className="text-xs text-slate-300">Kaspi Gold</div><div className="text-xl font-extrabold tabular-nums">{fmtMoney(allCard)}</div></div>
+                    <div><div className="text-xs text-slate-300">Барлығы</div><div className="text-xl font-extrabold tabular-nums">{fmtMoney(allCash + allCard)}</div></div>
+                  </div>
+                  <div className="mt-2 text-xs text-slate-300">Сатылымнан: қолма-қол {fmtMoney(sCash)}, Kaspi {fmtMoney(sCard)} · Қарыз қайтарылды: {fmtMoney(rCash + rCard)} · Артық ақша: {fmtMoney(aCash + aCard)}</div>
+                </div>
+              </>
+            )
+          })()}
+        </Card>
+      </div>
+      {repay && <RepayModal customers={customers} date={date} onClose={() => setRepay(false)} onDone={() => { setRepay(false); reload() }} />}
+      {adv && <AdvanceModal customers={customers} date={date} onClose={() => setAdv(false)} onDone={() => { setAdv(false); reload() }} />}
 
       <Confirm open={delDay} busy={busy} title="Күндік есепті жою" text={`${fmtDate(date)} күнгі есептегіш көрсеткіштері, сатылымдар және бөлінген қарыздар жойылады. Қойма мен касса қайта есептеледі.`} onNo={() => setDelDay(false)}
         onYes={async () => { const x = await run(() => rpc('delete_day_report', { p_date: date }), 'Күндік есеп жойылды'); setDelDay(false); if (x !== undefined) reload() }} />

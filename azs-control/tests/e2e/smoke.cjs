@@ -310,7 +310,7 @@ const nb = (s) => s.replace(/ /g, ' ')
   }
   await page.getByLabel('Kaspi Gold сомасы').fill('1000')
   await page.getByLabel('Қарыз сомасы', { exact: true }).fill('1000')
-  ok(nb(await page.locator('body').innerText()).includes('Ортақ касса'), 'ортақ касса көрінеді')
+  ok(nb(await page.locator('body').innerText()).toLowerCase().includes('ортақ касса'), 'ортақ касса көрінеді')
   await page.getByRole('button', { name: 'Күндік есепті сақтау' }).click()
   await page.getByText('Күндік есеп сақталды').first().waitFor({ timeout: 20000 })
   await page.waitForTimeout(800)

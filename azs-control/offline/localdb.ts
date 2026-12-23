@@ -98,7 +98,7 @@ async function asOwner(sql: string, params: unknown[] = []) {
 }
 
 // ---------- Сұраныс құрастырушы ----------
-const EMBED: Record<string, [string, 'one' | 'many']> = { products: ['product_id', 'one'], dispensers: ['dispenser_id', 'one'], sale_payments: ['sale_id', 'many'] }
+const EMBED: Record<string, [string, 'one' | 'many']> = { products: ['product_id', 'one'], dispensers: ['dispenser_id', 'one'], sale_payments: ['sale_id', 'many'], customers: ['customer_id', 'one'] }
 const q = (s: string) => `"${s.replace(/"/g, '')}"`
 
 function splitTop(s: string) {

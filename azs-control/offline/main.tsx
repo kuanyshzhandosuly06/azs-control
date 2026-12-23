@@ -66,7 +66,7 @@ function InstallBanner() {
   if (!show) return null
   const close = () => { localStorage.setItem('azs-install-dismissed', '1'); setShow(false) }
   return (
-    <div className="fixed inset-x-3 bottom-3 z-50 rounded-xl bg-white p-4 text-sm text-navy-800 shadow-xl">
+    <div className="fixed inset-x-3 bottom-40 z-50 rounded-xl bg-white p-4 text-sm text-navy-800 shadow-xl">
       <div className="mb-1 font-bold">Қолданба ретінде орнату</div>
       {ev ? (
         <button className="btn-primary" onClick={async () => { await ev.prompt?.(); close() }}>Телефонға орнату</button>
@@ -89,7 +89,7 @@ function BackupReminder() {
   useEffect(() => { void hasData().then((d) => setShow(d && daysSinceBackup() >= 1)) }, [])
   if (!show) return null
   return (
-    <div className="fixed inset-x-3 top-3 z-50 rounded-xl bg-orange-50 p-3 text-sm text-navy-800 shadow-xl">
+    <div className="fixed inset-x-3 bottom-3 z-50 rounded-xl bg-orange-50 p-3 text-sm text-navy-800 shadow-xl">
       <b>Деректер көшірмесін сақтаңыз.</b> Соңғы көшірмеден бері бір күннен астам өтті.
       <div className="mt-2 flex gap-3">
         <button className="btn-primary btn-sm" onClick={async () => { await saveFile(`azs-control-көшірме-${new Date().toISOString().slice(0, 10)}.json`, await getBackupData()); setShow(daysSinceBackup() >= 1) }}>Қазір сақтау</button>

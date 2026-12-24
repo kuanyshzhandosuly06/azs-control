@@ -207,3 +207,17 @@ describe('Аты жазылмаған қайтарылған қарыз', () => 
     expect(num((await q(`select balance from customer_balances where full_name='Бөлу А'`))[0].balance)).toBe(3000)
   })
 })
+
+describe('Нақты тапсырылған ақша', () => {
+  it('set_shift_handover жазады, жаңартады, өшіреді; ауысымды жойғанда кетеді', async () => {
+    await q(`select save_shift('2026-12-30', $1::jsonb, 0, 0, '08:00', 0, '[]'::jsonb, '[]'::jsonb)`, [JSON.stringify([rd(1, 610, 620)])])
+    await q(`select set_shift_handover('2026-12-30','08:00', 2900, 0)`)
+    await q(`select set_shift_handover('2026-12-30','08:00', 3000, 100)`)
+    const r = await q(`select cash, card from shift_handovers where shift_date='2026-12-30'`)
+    expect(r.length).toBe(1); expect(num(r[0].cash)).toBe(3000); expect(num(r[0].card)).toBe(100)
+    await expect(q(`select set_shift_handover('2026-12-30','08:00', -1, 0)`)).rejects.toThrow()
+    expect(((await q('select export_backup() as b'))[0].b).shift_handovers.length).toBe(1)
+    await q(`select delete_shift_report('2026-12-30','08:00')`)
+    expect((await q(`select count(*)::int c from shift_handovers`))[0].c).toBe(0)
+  })
+})

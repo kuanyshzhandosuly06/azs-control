@@ -111,7 +111,11 @@ function AutoLock() {
 // Көшірме жасау туралы еске салу (1 күннен ескі болса)
 function BackupReminder() {
   const [show, setShow] = useState(false)
-  useEffect(() => { void hasData().then((d) => setShow(d && daysSinceBackup() >= 1)) }, [])
+  useEffect(() => {
+    const f = () => { void hasData().then((d) => setShow(d && daysSinceBackup() >= 1)) }
+    f(); window.addEventListener('azs-saved', f)
+    return () => window.removeEventListener('azs-saved', f)
+  }, [])
   if (!show) return null
   return (
     <div className="fixed inset-x-3 bottom-3 z-50 rounded-xl bg-orange-50 p-3 text-sm text-navy-800 shadow-xl">

@@ -14,7 +14,7 @@ const addDays = (iso: string, d: number) => { const t = new Date(iso + 'T12:00:0
 const nf = (x: number) => x.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
 type Line = { start?: string; end: string; price?: string }
 type Named = { id: string; name: string; amount: number }
-type Shift = { label: string; liters: number; total: number; cash: number; card: number; debt: number; float?: number }
+type Shift = { label: string; liters: number; total: number; cash: number; card: number; debt: number; float?: number; handed?: number }
 const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 type Pay = { id: string; name: string; amount: number; method: 'cash' | 'card'; advance: boolean; note: string; un: boolean }
 type PRow = { name: string; id: string; amount: string; method: 'cash' | 'card' }
@@ -36,12 +36,14 @@ export default function DayReport() {
   const [repMethod, setRepMethod] = useState<'cash' | 'card'>('cash')
   const [asg, setAsg] = useState<null | { kind: 'debt' | 'repay'; payId?: string; avail: number; title: string; rows: PRow[] }>(null)
   const [floatAmt, setFloatAmt] = useState('')
+  const [handAmt, setHandAmt] = useState('')
+  const [hand, setHand] = useState<null | { label: string; value: string }>(null)
   const [adv, setAdv] = useState(false)
   const { busy, run } = useAction()
 
   const { data, error, loading, reload } = useData(async () => {
     const from = addDays(date, -400)
-    const [dispensers, products, rd, series, unnamed, named, customers, pays, shiftSales, floatsR] = await Promise.all([
+    const [dispensers, products, rd, series, unnamed, named, customers, pays, shiftSales, floatsR, handR] = await Promise.all([
       getDispensers(), getProducts(),
       sb().from('dispenser_readings').select('*').gte('reading_date', from).order('reading_date', { ascending: true }).order('created_at', { ascending: true }),
       getSeries(from, addDays(date, 0), 'day'),
@@ -51,6 +53,7 @@ export default function DayReport() {
       sb().from('debt_payments').select('id, amount, method, is_advance, paid_at, note, customer_id, customers(full_name)').eq('paid_at', date),
       sb().from('sales').select('id, note, liters, total, sale_payments(method, amount)').eq('sale_date', date),
       sb().from('shift_floats').select('label, amount').eq('shift_date', date),
+      sb().from('shift_handovers').select('label, cash').eq('shift_date', date),
     ])
     if (rd.error) throw new Error(rd.error.message)
     const readings = (rd.data as any[]).map((r) => ({ dispenser_id: r.dispenser_id as string, note: (r.note ?? '') as string, date: String(r.reading_date).slice(0, 10), start: Number(r.start_reading), end: Number(r.end_reading), liters: Number(r.liters) }))
@@ -67,6 +70,7 @@ export default function DayReport() {
       byLabel.set(label, x)
     }
     for (const f of ((floatsR.data as any[]) ?? [])) { const x = byLabel.get(f.label ?? ''); if (x) x.float = Number(f.amount) }
+    for (const h of ((handR.data as any[]) ?? [])) { const x = byLabel.get(h.label ?? ''); if (x) x.handed = Number(h.cash) }
     const shifts = Array.from(byLabel.values()).sort((a, b) => a.label.localeCompare(b.label))
     return { dispensers: dispensers.filter((d) => d.is_active), products, readings, series, unnamed, namedRows, customers, payRows, shifts }
   }, [date])
@@ -100,6 +104,16 @@ export default function DayReport() {
     if (!Number.isFinite(r.s)) errs.push(`${r.d.name}: алдыңғы цифрды енгізіңіз`)
     else if (r.liters > 5000) errs.push(`${r.d.name}: айырма ${fmtLiters(r.liters)} — өте көп, цифрларды тексеріңіз`)
     else if (r.liters > 0 && !(r.price > 0)) errs.push(`${r.d.name}: бір литр бағасын енгізіңіз`)
+  })
+  const warns: string[] = []
+  touched.forEach((r) => {
+    if (r.liters === 0) warns.push(`${r.d.name}: литр 0, цифр өзгермеген. Колонкадан сатылым болмады ма?`)
+    const hist = readings.filter((q) => q.dispenser_id === r.d.id && q.liters > 0).slice(-10)
+    if (hist.length >= 3 && r.liters > 0) {
+      const avg = hist.reduce((a, q) => a + q.liters, 0) / hist.length
+      if (r.liters > avg * 3) warns.push(`${r.d.name}: ${nf(r.liters)} л. Әдеттегіден (орта ${nf(Math.round(avg))} л) 3 еседен көп, цифрды тексеріңіз`)
+      else if (r.liters < avg / 4) warns.push(`${r.d.name}: ${nf(r.liters)} л. Әдеттегіден (орта ${nf(Math.round(avg))} л) өте аз, цифрды тексеріңіз`)
+    }
   })
   if (total > 0 && cash < 0) errs.push('Kaspi Gold мен қарыздың қосындысы жалпы сомадан артық болмауы керек')
 
@@ -145,6 +159,7 @@ export default function DayReport() {
             <button type="button" className="btn-ghost btn-sm" aria-label="Келесі күн" onClick={() => setDate(addDays(date, 1))}>→</button>
           </div>
           <button className="btn-primary" onClick={() => { setTime(nowHHMM()); setOpen(true) }}>+ Жаңа ауысым</button>
+          {shifts.length > 0 && <button type="button" className="btn-ghost" onClick={() => window.print()}>Басып шығару / PDF</button>}
         </div>
 
         {shifts.length === 0 ? (
@@ -190,6 +205,18 @@ export default function DayReport() {
                     </div>
                   )
                 })()}
+                {(() => {
+                  const e = extras(x.label)
+                  const expect = round2(x.cash + e.repCash + (x.float ?? 0))
+                  const diff = x.handed == null ? null : round2(x.handed - expect)
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                      <span>Тапсырылуы керек: <b className="tabular-nums">{fmtMoney(expect)}</b></span>
+                      {diff == null ? <span className="text-slate-500">· нақты тапсырылған жазылмаған</span> : <span>· нақты тапсырылды: <b className="tabular-nums">{fmtMoney(x.handed!)}</b> · <b className={diff === 0 ? 'text-profit' : 'text-loss'}>{diff === 0 ? 'дәл келеді' : diff < 0 ? `жетіспейді ${fmtMoney(-diff)}` : `артық ${fmtMoney(diff)}`}</b></span>}
+                      <button type="button" className="btn-ghost btn-sm" onClick={() => setHand({ label: x.label, value: x.handed == null ? '' : String(x.handed) })}>{x.handed == null ? 'Тапсырылған ақшаны жазу' : 'Өзгерту'}</button>
+                    </div>
+                  )
+                })()}
               </div>
             ))}
             {shifts.length > 1 && (
@@ -201,6 +228,22 @@ export default function DayReport() {
           </div>
         )}
       </Card>
+
+      <Modal open={!!hand} title="Нақты тапсырылған қолма-қол" onClose={() => setHand(null)}>
+        {hand && (
+          <div>
+            <input inputMode="decimal" autoFocus aria-label="Тапсырылған қолма-қол сомасы" className="inp" placeholder="0" value={hand.value} onChange={(ev) => setHand({ ...hand, value: ev.target.value })} />
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" className="btn-ghost" onClick={() => setHand(null)}>Бас тарту</button>
+              <button className="btn-primary" disabled={busy || (hand.value.trim() !== '' && !(num(hand.value) >= 0))} onClick={async () => {
+                const v = hand.value.trim() === '' ? null : num(hand.value)
+                const res = await run(() => rpc('set_shift_handover', { p_date: date, p_label: hand.label || null, p_cash: v, p_card: v == null ? null : 0 }), 'Сақталды')
+                if (res !== undefined) { setHand(null); reload() }
+              }}>Сақтау</button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal open={!!asg} title={asg?.title ?? ''} onClose={() => setAsg(null)}>
         {asg && (() => {
@@ -294,6 +337,10 @@ export default function DayReport() {
         <input inputMode="decimal" aria-label="Сдача үшін берілген ақша" className="inp max-w-xs" placeholder="0" value={floatAmt} onChange={(ev) => setFloatAmt(ev.target.value)} />
         <p className="mt-1 text-xs text-slate-500">Клиенттерге сдача қайтару үшін операторға қосымша берілген ақша. Бұл сатылым емес, тек ауысым соңында қайтарылуы керек сома ретінде есептеледі.</p>
 
+        <div className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">6. Оператор нақты тапсырған қолма-қол (міндетті емес)</div>
+        <input inputMode="decimal" aria-label="Нақты тапсырылған қолма-қол" className="inp max-w-xs" placeholder="0" value={handAmt} onChange={(ev) => setHandAmt(ev.target.value)} />
+        {handAmt.trim() !== '' && Number.isFinite(num(handAmt)) && <p className={`mt-1 text-sm font-semibold ${round2(num(handAmt) - (handCash + floatN)) === 0 ? 'text-profit' : 'text-loss'}`}>{round2(num(handAmt) - (handCash + floatN)) === 0 ? 'Сома дәл келеді' : round2(num(handAmt) - (handCash + floatN)) < 0 ? `Жетіспейді: ${fmtMoney(Math.abs(round2(num(handAmt) - (handCash + floatN))))}` : `Артық: ${fmtMoney(round2(num(handAmt) - (handCash + floatN)))}`}</p>}
+
         <div className="mt-5 rounded-xl bg-navy-800 p-4 text-white">
           <div className="text-xs uppercase tracking-wide text-slate-300">Ауысым соңында оператор тапсыруы керек</div>
           <div className="mt-1 grid gap-2 sm:grid-cols-3">
@@ -303,13 +350,16 @@ export default function DayReport() {
           </div>
         </div>
         {errs.length > 0 && <div className="mt-3 space-y-1">{errs.map((x) => <Alert key={x} tone="warn">{x}</Alert>)}</div>}
+        {errs.length === 0 && warns.length > 0 && <div className="mt-3 space-y-1">{warns.map((x) => <div key={x} className="rounded-lg bg-accent-soft p-2 text-sm text-slate-700">⚠ {x}</div>)}</div>}
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>Бас тарту</button>
           <button className="btn-primary" disabled={busy || !canSave} onClick={async () => {
             const payload = touched.map((r) => ({ dispenser_id: r.d.id, start: r.lo, end: r.hi, price: r.price > 0 ? r.price : null }))
             const repay = repTotalN > 0 ? [{ amount: repTotalN, method: repMethod }] : []
             const res = await run(() => rpc('save_shift', { p_date: date, p_readings: payload, p_card: cardN, p_debt: debtN, p_label: time || null, p_float: floatN, p_repay: repay, p_advance: [] }), 'Ауысым есебі сақталды')
-            if (res !== undefined) { setLines({}); setCard(''); setDebt(''); setRepTotal(''); setRepMethod('cash'); setFloatAmt(''); setOpen(false); reload() }
+            if (res !== undefined && handAmt.trim() !== '' && Number.isFinite(num(handAmt))) await rpc('set_shift_handover', { p_date: date, p_label: time || null, p_cash: num(handAmt), p_card: 0 }).catch(() => {})
+            if (res !== undefined) window.dispatchEvent(new Event('azs-saved'))
+            if (res !== undefined) { setHandAmt(''); setLines({}); setCard(''); setDebt(''); setRepTotal(''); setRepMethod('cash'); setFloatAmt(''); setOpen(false); reload() }
           }}>{busy ? 'Күтіңіз…' : 'Ауысымды сақтау'}</button>
         </div>
       </Modal>

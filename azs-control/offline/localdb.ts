@@ -10,6 +10,7 @@ import migration6 from '../supabase/migrations/0006_day_report_v2.sql?raw'
 import migration7 from '../supabase/migrations/0007_shift_reports.sql?raw'
 import migration8 from '../supabase/migrations/0008_shift_cash.sql?raw'
 import migration9 from '../supabase/migrations/0009_unnamed_repay.sql?raw'
+import migration10 from '../supabase/migrations/0010_handover.sql?raw'
 import wasmB64 from './generated/pglite.wasm.gz.b64?raw'
 import dataB64 from './generated/pglite.data.gz.b64?raw'
 import initdbB64 from './generated/initdb.wasm.gz.b64?raw'
@@ -83,6 +84,8 @@ async function boot(): Promise<PGlite> {
   if (!has8.rows[0].r) await db.exec(migration8)
   const has9 = await db.query<{ r: string | null }>(`select to_regprocedure('public.assign_unnamed_repayment(uuid,jsonb)') as r`)
   if (!has9.rows[0].r) await db.exec(migration9)
+  const has10 = await db.query<{ r: string | null }>(`select to_regclass('public.shift_handovers') as r`)
+  if (!has10.rows[0].r) await db.exec(migration10)
   mode.offline = true
   mode.importBackup = importBackup
   return db
@@ -283,7 +286,7 @@ export function sb() {
 }
 
 // ---------- Деректерді импорттау (басқа құрылғыдан келген көшірме) ----------
-const TABLES = ['shift_floats', 'stock_checks', 'shifts', 'day_closures', 'app_settings', 'audit_logs', 'cash_transactions', 'debt_payments', 'customer_debts', 'inventory_movements', 'inventory', 'purchases', 'sale_payments', 'sales', 'customers', 'dispenser_readings', 'dispensers', 'products']
+const TABLES = ['shift_handovers', 'shift_floats', 'stock_checks', 'shifts', 'day_closures', 'app_settings', 'audit_logs', 'cash_transactions', 'debt_payments', 'customer_debts', 'inventory_movements', 'inventory', 'purchases', 'sale_payments', 'sales', 'customers', 'dispenser_readings', 'dispensers', 'products']
 
 export async function importBackup(data: unknown) {
   const b = data as Record<string, unknown[]>

@@ -37,3 +37,10 @@ input, select, textarea { color-scheme: light; }
   .num { @apply text-right tabular-nums whitespace-nowrap; }
   .chip { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
 }
+
+@media print {
+  aside, header, .no-print, button, nav { display: none !important; }
+  body { background: #fff !important; }
+  .card, section, div { box-shadow: none !important; }
+  main { padding: 0 !important; }
+}

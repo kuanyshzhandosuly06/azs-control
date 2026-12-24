@@ -25,6 +25,7 @@ await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0006_day_r
 await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0007_shift_reports.sql'), 'utf8'))
 await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0008_shift_cash.sql'), 'utf8'))
 await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0009_unnamed_repay.sql'), 'utf8'))
+await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0010_handover.sql'), 'utf8'))
 await db.exec(`insert into auth.users (id, email) values ('${OWNER}','admin@azs.local')`)
 
 let queue = Promise.resolve()
@@ -48,7 +49,7 @@ const user = { id: OWNER, aud: 'authenticated', role: 'authenticated', email: 'a
 const session = () => ({ access_token: jwt(), token_type: 'bearer', expires_in: 86400 * 30, expires_at: Math.floor(Date.now() / 1000) + 86400 * 30, refresh_token: 'r', user })
 
 // embed: аты -> [fk баған, көп/бір]
-const EMBED = { products: ['product_id', 'one'], dispensers: ['dispenser_id', 'one'], sale_payments: ['sale_id', 'many'] }
+const EMBED = { products: ['product_id', 'one'], dispensers: ['dispenser_id', 'one'], sale_payments: ['sale_id', 'many'], customers: ['customer_id', 'one'] }
 const q = (s) => `"${s}"`
 
 function splitTop(s) {
@@ -98,7 +99,7 @@ async function rpc(fn, args) {
   if (!meta) return { status: 404, body: { message: `function ${fn} not found` } }
   const types = (await db.query(`select oid, typname from pg_type where oid = any($1::oid[])`, [meta.types])).rows
   const tn = Object.fromEntries(types.map((t) => [t.oid, t.typname]))
-  const names = meta.names.slice(0, meta.types.length)
+  const names = (meta.names ?? []).slice(0, meta.types.length)
   const vals = []
   const parts = []
   for (const k of Object.keys(args || {})) {

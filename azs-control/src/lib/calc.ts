@@ -1,3 +1,4 @@
+import { rankCustomers } from './fuzzy'
 // Таза есептеу функциялары (тестіленеді)
 import { round2, digits } from './format'
 import type { PayMethod } from './labels'
@@ -76,6 +77,11 @@ const norm = (s: string) => s.toLocaleLowerCase('kk').replace(/ё/g, 'е').trim(
 
 /** Іздеу: аты-жөні (бөлігі), телефон, көлік нөмірі */
 export function searchCustomers(rows: DebtRow[], query: string): DebtRow[] {
+  const strict = strictSearch(rows, query)
+  return strict.length > 0 || !query.trim() ? strict : rankCustomers(rows, query, 50)
+}
+
+function strictSearch(rows: DebtRow[], query: string): DebtRow[] {
   const q = norm(query)
   if (!q) return rows
   const qd = digits(query)

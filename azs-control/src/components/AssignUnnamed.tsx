@@ -5,6 +5,7 @@ import { useAction } from '@/lib/hooks'
 import { rpc } from '@/lib/api'
 import { fmtDate, fmtMoney, round2 } from '@/lib/format'
 import type { DebtRow } from '@/lib/calc'
+import NamePicker from '@/components/NamePicker'
 
 type Row = { name: string; customerId: string; amount: string }
 const num = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
@@ -19,10 +20,6 @@ export default function AssignUnnamed({ day, remaining, customers, onClose, onDo
   const left = round2(remaining - sum)
   const valid = used.length > 0 && used.every((r) => r.name.trim() && num(r.amount) > 0) && left >= 0
   const set = (i: number, p: Partial<Row>) => setRows(rows.map((r, k) => (k === i ? { ...r, ...p } : r)))
-  const pick = (i: number, name: string) => {
-    const hit = known.filter((c) => c.full_name.trim().toLowerCase() === name.trim().toLowerCase())
-    set(i, { name, customerId: hit.length === 1 ? hit[0].id : '' })
-  }
   return (
     <Modal open wide title={`Қарыздың аттарын жазу: ${fmtDate(day)}`} onClose={onClose}>
       <form className="space-y-3" onSubmit={async (e) => {
@@ -32,11 +29,10 @@ export default function AssignUnnamed({ day, remaining, customers, onClose, onDo
         if (r !== undefined) onDone()
       }}>
         <div className="rounded-xl bg-slate-50 p-3 text-sm">Сол күнгі аты жазылмаған қарыз: <b className="text-loss">{fmtMoney(remaining)}</b>. Бүгін бір бөлігін, қалғанын кейін жаза беруге болады.</div>
-        <datalist id="un-list">{known.map((c) => <option key={c.id} value={c.full_name} />)}</datalist>
         <div className="space-y-2">
           {rows.map((r, i) => (
             <div key={i} className="grid grid-cols-5 gap-2">
-              <input className="inp col-span-3" list="un-list" placeholder="Аты-жөні" aria-label="Аты-жөні" value={r.name} onChange={(e) => pick(i, e.target.value)} />
+              <NamePicker mode="any" pool={known} className="col-span-3" value={r.name} id={r.customerId} onChange={(n, cid) => set(i, { name: n, customerId: cid })} />
               <input inputMode="decimal" className="inp col-span-1" placeholder="Сома" aria-label="Сома" value={r.amount} onChange={(e) => set(i, { amount: e.target.value })} />
               <button type="button" className="btn-ghost btn-sm text-loss" onClick={() => setRows(rows.length > 1 ? rows.filter((_, k) => k !== i) : rows)} aria-label="Жолды жою">✕</button>
             </div>

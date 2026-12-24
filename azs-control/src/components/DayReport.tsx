@@ -6,6 +6,7 @@ import { useAction, useData } from '@/lib/hooks'
 import { getCustomerBalances, getDispensers, getProducts, getSeries, rpc } from '@/lib/api'
 import { sb } from '@/lib/supabase/client'
 import RepayModal from '@/components/RepayModal'
+import NamePicker from '@/components/NamePicker'
 import AdvanceModal from '@/components/AdvanceModal'
 import { fmtDate, fmtLiters, fmtMoney, round2, todayISO } from '@/lib/format'
 
@@ -260,15 +261,13 @@ export default function DayReport() {
           return (
             <div>
               <div className="mb-3 rounded-xl bg-slate-50 p-3 text-sm">Аты жазылмаған сома: <b className="tabular-nums">{fmtMoney(asg.avail)}</b> · тіркелгені: <b className="tabular-nums">{fmtMoney(sum)}</b> · қалғаны: <b className={sum > asg.avail ? 'text-loss' : 'text-navy-800'}>{fmtMoney(round2(asg.avail - sum))}</b></div>
-              <datalist id="asg-list">{pool.map((c) => <option key={c.id} value={c.full_name} />)}</datalist>
               {asg.rows.map((r, i) => {
                 const c = pool.find((x) => x.id === r.id)
                 return (
                   <div key={i} className="mb-2 grid grid-cols-6 gap-2">
-                    <input className="inp col-span-3" list="asg-list" placeholder="Аты-жөні" aria-label="Тіркелетін адам" value={r.name} onChange={(ev) => pickName(asg.rows, setRows, i, ev.target.value, pool)} />
+                    <NamePicker mode={asg.kind === 'repay' ? 'existing' : 'any'} pool={pool} className="col-span-3" ariaLabel="Тіркелетін адам" value={r.name} id={r.id} onChange={(n, cid) => setP(asg.rows, setRows, i, { name: n, id: cid })} />
                     <input inputMode="decimal" className="inp col-span-2" placeholder="Сома" aria-label="Тіркелетін сома" value={r.amount} onChange={(ev) => setP(asg.rows, setRows, i, { amount: ev.target.value })} />
                     <button type="button" className="btn-ghost btn-sm text-loss" aria-label="Жолды алып тастау" onClick={() => setRows(asg.rows.filter((_, k) => k !== i))}>✕</button>
-                    {asg.kind === 'repay' && r.name.trim() && !c && <div className="col-span-6 text-xs text-loss">Қарызы бар адамдар тізімінен таңдаңыз</div>}
                     {asg.kind === 'repay' && c && repAmt(r) > c.balance && <div className="col-span-6 text-xs text-loss">Қарызы {fmtMoney(c.balance)}-дан артық болмауы керек</div>}
                   </div>
                 )

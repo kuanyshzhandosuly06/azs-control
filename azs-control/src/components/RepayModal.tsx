@@ -6,6 +6,7 @@ import { useAction } from '@/lib/hooks'
 import { rpc } from '@/lib/api'
 import { fmtMoney } from '@/lib/format'
 import type { DebtRow } from '@/lib/calc'
+import NamePicker from '@/components/NamePicker'
 
 const num = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
 
@@ -19,11 +20,6 @@ export default function RepayModal({ customers, date, onClose, onDone }: { custo
   const [day, setDay] = useState(date)
   const { busy, run } = useAction()
   const cur = debtors.find((c) => c.id === id)
-  const pick = (v: string) => {
-    setName(v)
-    const hit = debtors.filter((c) => c.full_name.trim().toLowerCase() === v.trim().toLowerCase())
-    setId(hit.length === 1 ? hit[0].id : '')
-  }
   const a = num(amount)
   const bad = !cur || a <= 0 || a > cur.balance
   return (
@@ -34,10 +30,8 @@ export default function RepayModal({ customers, date, onClose, onDone }: { custo
         const r = await run(() => rpc('create_debt_payment', { p_customer: cur.id, p_date: day, p_amount: a, p_method: method, p_note: null }), 'Қарыз қайтарылды')
         if (r !== undefined) onDone()
       }}>
-        <datalist id="rp-list">{debtors.map((c) => <option key={c.id} value={c.full_name} />)}</datalist>
-        <Field label="Кім қайтарды (қарызы бар адам)"><input className="inp" list="rp-list" required autoFocus value={name} onChange={(e) => pick(e.target.value)} placeholder="Аты-жөні" /></Field>
+        <Field label="Кім қайтарды (қарызы бар адам)"><NamePicker mode="existing" pool={debtors} value={name} id={id} ariaLabel="Кім қайтарды" autoFocus required onChange={(n, i) => { setName(n); setId(i) }} /></Field>
         {cur && <div className="text-sm text-slate-600">Қалған қарызы: <b className="text-loss">{fmtMoney(cur.balance)}</b></div>}
-        {name.trim() && !cur && <div className="text-xs text-loss">Қарызы бар адамдар тізімінен таңдаңыз</div>}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Сома, ₸"><input inputMode="decimal" className="inp" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Қандай ақша"><select className="inp" value={method} onChange={(e) => setMethod(e.target.value as 'cash' | 'card')}><option value="cash">Қолма-қол</option><option value="card">Kaspi Gold</option></select></Field>

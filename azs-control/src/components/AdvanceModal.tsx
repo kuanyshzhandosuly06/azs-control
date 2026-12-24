@@ -6,6 +6,7 @@ import { useAction } from '@/lib/hooks'
 import { rpc } from '@/lib/api'
 import { fmtMoney, todayISO } from '@/lib/format'
 import type { DebtRow } from '@/lib/calc'
+import NamePicker from '@/components/NamePicker'
 
 const num = (s: string) => (s.trim() === '' ? 0 : Number(s.replace(',', '.')))
 
@@ -19,11 +20,6 @@ export default function AdvanceModal({ customers, customer, date: initDate, onCl
   const [note, setNote] = useState('')
   const { busy, run } = useAction()
   const cur = customers.find((c) => c.id === id)
-  const pick = (v: string) => {
-    setName(v)
-    const hit = customers.filter((c) => c.full_name.trim().toLowerCase() === v.trim().toLowerCase())
-    setId(hit.length === 1 ? hit[0].id : '')
-  }
   return (
     <Modal open title="Сдача / артық қалдырылған ақша" onClose={onClose}>
       <form className="space-y-3" onSubmit={async (e) => {
@@ -32,8 +28,7 @@ export default function AdvanceModal({ customers, customer, date: initDate, onCl
         if (r !== undefined) onDone()
       }}>
         <p className="text-sm text-slate-600">Кассада қайтаратын сдача болмағанда клиент артық ақша қалдырады. Ақша кассаға түседі, бірақ сатылым болмайды: ол клиент карточкасында сақталып, келесі қарызға автоматты есептеледі.</p>
-        <datalist id="adv-list">{customers.map((c) => <option key={c.id} value={c.full_name} />)}</datalist>
-        <Field label="Клиенттің аты-жөні"><input className="inp" list="adv-list" required autoFocus={!customer} disabled={!!customer} value={name} onChange={(e) => pick(e.target.value)} /></Field>
+        <Field label="Клиенттің аты-жөні"><NamePicker mode="any" pool={customers} ariaLabel="Клиенттің аты-жөні" required autoFocus={!customer} disabled={!!customer} value={name} id={id} onChange={(n, i) => { setName(n); setId(i) }} /></Field>
         {cur && cur.balance !== 0 && <div className="text-xs text-slate-500">Қазіргі күйі: {cur.balance > 0 ? `қарызы ${fmtMoney(cur.balance)}` : `артық ақшасы ${fmtMoney(-cur.balance)}`}</div>}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Сома, ₸"><input inputMode="decimal" className="inp" required autoFocus={!!customer} value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>

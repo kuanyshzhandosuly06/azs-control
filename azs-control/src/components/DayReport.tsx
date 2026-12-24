@@ -106,6 +106,7 @@ export default function DayReport() {
     else if (r.liters > 0 && !(r.price > 0)) errs.push(`${r.d.name}: бір литр бағасын енгізіңіз`)
   })
   const warns: string[] = []
+  products.filter((p) => p.kind === 'fuel' && rows.some((r) => r.p?.id === p.id && r.l.end.trim() !== '') && !(Number(p.cost_price) > 0)).forEach((p) => warns.push(`${p.name}: өзіндік құны 0. Пайда шынынан артық көрінеді, жанармай сатып алуды жазыңыз`))
   const latest = readings.reduce((m, r) => (r.date > m ? r.date : m), '')
   if (latest && latest > date) warns.push(`Таңдалған күннен кейін де есеп бар (${fmtDate(latest)}). Ескі күнге ауысым қоссаңыз, кейінгі ауысымның алдыңғы цифры өзгермейді, оны өзіңіз тексеріңіз`)
   if (shifts.some((x) => x.label === (time || ''))) warns.push('Бұл уақытпен ауысым сақталып қойған. Уақытты өзгертіңіз')

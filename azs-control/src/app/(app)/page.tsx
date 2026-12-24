@@ -69,6 +69,7 @@ export default function Dashboard() {
     else if (p.min_stock > 0 && b <= p.min_stock) warnings.push(`${p.name}: қалдық азайды — ${fmtLiters(b)} (шектен төмен: ${fmtLiters(p.min_stock)})`)
   })
   const noPrice = fuels.filter((p) => p.sell_price <= 0)
+  const noCost = fuels.filter((p) => !(Number(p.cost_price) > 0))
   fc.forEach((r: any) => {
     const d = r.days_left == null ? null : Number(r.days_left)
     const nm = products.find((p) => p.id === r.product_id)?.name
@@ -84,6 +85,9 @@ export default function Dashboard() {
       </PageHeader>
 
       <div className="mb-4 space-y-2">
+        {noCost.length > 0 && (
+          <Alert tone="warn">Өзіндік құны 0 немесе жоқ: {noCost.map((p) => p.name).join(', ')}. Сондықтан пайда шынынан артық көрінеді. <Link href="/purchases" className="font-semibold underline">Жанармай сатып алуды</Link> жазыңыз немесе <Link href="/settings" className="font-semibold underline">Баптауларда</Link> өзіндік құнды көрсетіңіз.</Alert>
+        )}
         {noPrice.length > 0 && (
           <Alert tone="info">Бағасы енгізілмеген: {noPrice.map((p) => p.name).join(', ')}. <Link href="/settings" className="font-semibold underline">Баптаулар</Link> бетінде бағаны көрсетіңіз.</Alert>
         )}

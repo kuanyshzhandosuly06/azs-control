@@ -9,7 +9,7 @@ import { Loading } from '@/components/ui'
 
 const NAV = [
   { href: '/', label: 'Басты бет', icon: 'home' },
-  { href: '/sales', label: 'Сатылым', icon: 'plus' },
+  { href: '/sales', label: 'Ауысым', icon: 'plus' },
   { href: '/dispensers', label: 'Колонкалар', icon: 'pump' },
   { href: '/inventory', label: 'Жанармай қоймасы', icon: 'box' },
   { href: '/purchases', label: 'Жанармай сатып алу', icon: 'truck' },
@@ -17,7 +17,6 @@ const NAV = [
   { href: '/income', label: 'Кірістер', icon: 'up' },
   { href: '/expenses', label: 'Шығындар', icon: 'down' },
   { href: '/debts', label: 'Қарыздар', icon: 'users' },
-  { href: '/shifts', label: 'Ауысымдар', icon: 'users' },
   { href: '/finance', label: 'Қаржылық есеп', icon: 'wallet' },
   { href: '/analytics', label: 'Талдау', icon: 'up' },
   { href: '/reports/daily', label: 'Күндік есеп', icon: 'cal' },

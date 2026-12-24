@@ -97,14 +97,14 @@ function SalesInner() {
 
   return (
     <>
-      <PageHeader title="Сатылым" subtitle="Төмендегі күндік есепті толтырыңыз: барлық колонка, ортақ касса, Kaspi, қолма-қол, қарыз">
+      <PageHeader title="Ауысым" subtitle="Ауысым ауысқанда үш колонканың цифрын енгізіңіз: ақша Kaspi, қолма-қол және қарыз болып есептеледі">
         <button className="btn-ghost" onClick={() => setForm(blank())}>+ Жаңа сатылым (бір сатылым, май)</button>
       </PageHeader>
 
       <div className="mb-6"><DayReport /></div>
 
       <button className="btn-ghost mb-3" onClick={() => setShowList(!showList)}>{showList ? 'Сатылымдар тізімін жасыру' : 'Сатылымдар тізімін көрсету'}</button>
-      {showList && <Card title="Сатылымдар тізімі">
+      {showList && <Card title="Жеке сатылымдар тізімі">
         <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           <Field label="Басталу күні"><DateInput className="inp" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="Аяқталу күні"><DateInput className="inp" value={to} onChange={(e) => setTo(e.target.value)} /></Field>

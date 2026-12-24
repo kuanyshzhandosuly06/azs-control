@@ -34,7 +34,7 @@ export default function DayReport() {
   const { busy, run } = useAction()
 
   const { data, error, loading, reload } = useData(async () => {
-    const from = addDays(date, -40)
+    const from = addDays(date, -400)
     const [dispensers, products, rd, series, unnamed, named, customers, pays, shiftSales] = await Promise.all([
       getDispensers(), getProducts(),
       sb().from('dispenser_readings').select('*').gte('reading_date', from).order('reading_date', { ascending: true }).order('created_at', { ascending: true }),
@@ -89,7 +89,7 @@ export default function DayReport() {
   const cash = round2(total - cardN - debtN)
   const errs: string[] = []
   touched.forEach((r) => {
-    if (!Number.isFinite(r.s)) errs.push(`${r.d.name}: кешегі цифрды енгізіңіз`)
+    if (!Number.isFinite(r.s)) errs.push(`${r.d.name}: алдыңғы цифрды енгізіңіз`)
     else if (r.liters > 5000) errs.push(`${r.d.name}: айырма ${fmtLiters(r.liters)} — өте көп, цифрларды тексеріңіз`)
     else if (r.liters > 0 && !(r.price > 0)) errs.push(`${r.d.name}: бір литр бағасын енгізіңіз`)
   })
@@ -133,7 +133,7 @@ export default function DayReport() {
                 </div>
                 <div className="mt-2 overflow-x-auto">
                   <table className="tbl text-sm">
-                    <thead><tr><th>Колонка</th><th className="num">Кешегі цифр</th><th className="num">Бүгінгі цифр</th><th className="num">Литр</th></tr></thead>
+                    <thead><tr><th>Колонка</th><th className="num">Алдыңғы цифр</th><th className="num">Қазіргі цифр</th><th className="num">Литр</th></tr></thead>
                     <tbody>
                       {dispensers.map((d) => {
                         const r = readings.find((q) => q.dispenser_id === d.id && q.date === date && q.note === x.label)
@@ -167,15 +167,16 @@ export default function DayReport() {
         </div>
 
         <div className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">1. Колонкалар бойынша (цифрлар)</div>
+        <p className="mb-2 text-xs text-slate-500">Алдыңғы ауысымның соңғы цифры өзі қойылады. Тек қазіргі цифрды жазасыз. Бірінші рет қолданғанда ғана алдыңғы цифрды өзіңіз жазасыз.</p>
         <div className="grid gap-3 md:grid-cols-3">
           {rows.map(({ d, p, l, sRaw, pRaw, s, e, liters: lt, sum }) => (
             <div key={d.id} className="rounded-xl border border-slate-200 p-3">
               <div className="font-extrabold text-navy-800">{d.name} <span className="text-sm font-semibold text-accent-dark">{p?.name}</span></div>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <label className="text-xs text-slate-500">Кешегі цифр
-                  <input inputMode="decimal" aria-label={`${d.name} кешегі цифр`} placeholder="кешегі" className="inp mt-1 text-center" value={sRaw} onChange={(ev) => upd(d.id, { start: ev.target.value })} /></label>
-                <label className="text-xs text-slate-500">Бүгінгі цифр
-                  <input inputMode="decimal" aria-label={`${d.name} бүгінгі цифр`} placeholder="бүгін" className="inp mt-1 text-center font-bold" value={l.end} onChange={(ev) => upd(d.id, { end: ev.target.value })} /></label>
+                <label className="text-xs text-slate-500">Алдыңғы ауысым цифры
+                  <input inputMode="decimal" aria-label={`${d.name} кешегі цифр`} placeholder="алдыңғы" className="inp mt-1 text-center" value={sRaw} onChange={(ev) => upd(d.id, { start: ev.target.value })} /></label>
+                <label className="text-xs text-slate-500">Қазіргі цифр
+                  <input inputMode="decimal" aria-label={`${d.name} бүгінгі цифр`} placeholder="қазіргі" className="inp mt-1 text-center font-bold" value={l.end} onChange={(ev) => upd(d.id, { end: ev.target.value })} /></label>
               </div>
               {Number.isFinite(s) && Number.isFinite(e) && <div className="mt-2 rounded-lg bg-slate-50 p-2 text-center text-xs tabular-nums text-slate-600">{nf(Math.max(s, e))} − {nf(Math.min(s, e))} = <b className="text-navy-800">{nf(lt)} л</b>{e < s && <span className="ml-1 text-slate-400">(үлкен цифрдан кішісі алынды)</span>}</div>}
               <div className="mt-2 grid grid-cols-3 items-end gap-2 text-center">
@@ -192,7 +193,7 @@ export default function DayReport() {
         <div className="rounded-xl bg-navy-800 p-4 text-white"><div className="text-3xl font-extrabold tabular-nums">{fmtMoney(total)}</div><div className="text-sm text-slate-300">Ортақ касса · {nf(liters)} л</div></div>
 
         <div className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">3. Қаншасы Kaspi, қолма-қол, қарыз</div>
-        {!allEntered && <div className="mb-2 rounded-lg bg-accent-soft p-2 text-xs text-slate-700">Алдымен барлық колонканың бүгінгі цифрын енгізіңіз. Колонкадан сатылым болмаса, бүгінгі цифрға кешегіні жазыңыз. Сосын Kaspi мен қарыз ашылады.</div>}
+        {!allEntered && <div className="mb-2 rounded-lg bg-accent-soft p-2 text-xs text-slate-700">Алдымен барлық колонканың қазіргі цифрын енгізіңіз. Колонкадан сатылым болмаса, қазіргі цифрға алдыңғыны жазыңыз. Сосын Kaspi мен қарыз ашылады.</div>}
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs font-semibold uppercase text-slate-500">Kaspi Gold</div>
             <input inputMode="decimal" aria-label="Kaspi Gold сомасы" disabled={!allEntered} placeholder="0" className="inp mt-1 text-lg font-bold" value={card} onChange={(ev) => setCard(ev.target.value)} /></div>

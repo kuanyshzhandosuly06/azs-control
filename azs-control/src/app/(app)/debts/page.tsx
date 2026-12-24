@@ -27,7 +27,7 @@ export default function DebtsPage() {
   const [add, setAdd] = useState<{ name: string; phone: string; car: string } | null>(null)
   const { busy, run } = useAction()
   const toast = useToast()
-  const { data, error, loading, reload } = useData(async () => ({ rows: await getCustomerBalances(), cfg: await getSettings(), products: await getProducts(), unnamed: await rpc<{ day: string; amount: number }[]>('unnamed_debt_days').catch(() => []) }))
+  const { data, error, loading, reload } = useData(async () => ({ rows: await getCustomerBalances(), cfg: await getSettings(), products: await getProducts(), unnamed: await rpc<{ day: string; amount: number }[]>('unnamed_debt_days').catch(() => []), unRepay: await sb().from('debt_payments').select('amount').is('customer_id', null).then((r) => (r.error ? [] : (r.data as { amount: number }[]))) }))
   const today = todayISO()
 
   const rows = useMemo(() => {
@@ -78,6 +78,14 @@ export default function DebtsPage() {
         </div>
       )}
 
+      {(() => {
+        const t = (data?.unRepay ?? []).reduce((x, r) => x + Number(r.amount), 0)
+        return t > 0 ? (
+          <div className="mb-4 rounded-xl border border-accent bg-accent-soft p-3 text-sm text-navy-800">
+            Аты жазылмаған қайтарылған қарыз бар: <b>{fmtMoney(t)}</b>. Ол кассаға кірген, бірақ ешкімнің қарызынан алынбаған. <Link href="/sales" className="font-bold underline">Ауысым бетінде</Link> сомасының үстін басып, кім қайтарғанын тіркеңіз.
+          </div>
+        ) : null
+      })()}
       <div className="relative mb-4">
         <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-slate-400" />
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} type="search"

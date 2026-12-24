@@ -21,6 +21,7 @@ export default function SettingsPage() {
       <div className="space-y-4">
         <Prices />
         <Extra />
+        {mode.lock && !mode.offline && <Users />}
         <Password />
         {mode.biometric && <Biometric />}
         <Backup />
@@ -114,6 +115,33 @@ function Biometric() {
             : <button className="btn-primary" disabled={busy || sup === null} onClick={() => run(async () => { await b.enable(); setOn(true); return true }, 'Биометрия қосылды')}>Биометрияны қосу</button>}
         </>
       )}
+    </Card>
+  )
+}
+
+type UserRow = { id: string; login: string; name: string; role: 'owner' | 'staff' | 'pending'; created_at: string }
+function Users() {
+  const { busy, run } = useAction()
+  const { data, reload } = useData(async () => (await rpc('list_users', {})) as UserRow[])
+  if (!data) return null
+  const act = (fn: () => Promise<unknown>, msg: string) => run(async () => { await fn(); reload(); return true }, msg)
+  return (
+    <Card title="Қолданушылар">
+      <p className="mb-3 text-sm text-slate-600">Қолданба экранынан кез келген адам тіркеле алады, бірақ сіз растамайынша деректі көре алмайды. Расталған қызметкер күнделікті жұмысты жасайды, бірақ қолданушыларды басқара алмайды және көшірмеден қалпына келтіре алмайды.</p>
+      <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+        {data.map((u) => (
+          <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+            <span><b>{u.name || u.login}</b> <span className="text-slate-500">· {u.login}</span> <span className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold ${u.role === 'pending' ? 'bg-orange-100 text-orange-700' : 'bg-slate-100 text-slate-600'}`}>{u.role === 'owner' ? 'иесі' : u.role === 'staff' ? 'қызметкер' : 'растауды күтуде'}</span></span>
+            {u.role !== 'owner' && (
+              <span className="flex gap-2">
+                {u.role === 'pending' ? <button className="btn-primary btn-sm" disabled={busy} onClick={() => act(() => rpc('set_user_role', { p_id: u.id, p_role: 'staff' }), 'Расталды')}>Растау</button>
+                  : <button className="btn-ghost btn-sm" disabled={busy} onClick={() => act(() => rpc('set_user_role', { p_id: u.id, p_role: 'pending' }), 'Рұқсат тоқтатылды')}>Рұқсатты тоқтату</button>}
+                <button className="btn-ghost btn-sm text-loss" disabled={busy} onClick={() => { if (window.confirm(`${u.name || u.login} аккаунтын жою керек пе?`)) void act(() => rpc('delete_user', { p_id: u.id }), 'Жойылды') }}>Жою</button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
     </Card>
   )
 }

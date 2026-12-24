@@ -58,7 +58,24 @@ describe('Қауіпсіздік (0012): ішкі функциялар жабы�
     await expect(as(db, STRANGER, `select customer_balance(gen_random_uuid())`)).rejects.toThrow()
     expect((await as(db, OWNER, `select unnamed_debt_days() as r`))[0].r).toBeTruthy()
   })
-  it('жаңа аккаунт құруға болмайды', async () => {
-    await expect(db.exec(`insert into auth.users (id, email) values (gen_random_uuid(), 'hacker@azs.local')`)).rejects.toThrow(/Тіркелу жабық/)
+  it('жаңа тіркелген аккаунт күтуде: деректі көре алмайды, иесі растағанша', async () => {
+    const NEW = '33333333-3333-3333-3333-333333333333'
+    await db.exec(`insert into auth.users (id, email) values ('${NEW}', 'oper@azs.local')`)
+    expect((await db.query<any>(`select role, login from profiles where id='${NEW}'`)).rows[0]).toMatchObject({ role: 'pending', login: 'oper' })
+    await expect(as(db, NEW, `select unnamed_debt_days()`)).rejects.toThrow()
+    await expect(as(db, NEW, `select list_users()`)).rejects.toThrow()
+    expect((await as(db, NEW, `select count(*)::int c from products`))[0].c).toBe(0)
+    await as(db, OWNER, `select set_user_role('${NEW}', 'staff')`)
+    expect((await as(db, NEW, `select count(*)::int c from products`))[0].c).toBeGreaterThan(0)
+    expect((await as(db, NEW, `select unnamed_debt_days() as r`))[0].r).toBeTruthy()
+    await expect(as(db, NEW, `select list_users()`)).rejects.toThrow() // staff басқара алмайды
+    await expect(as(db, NEW, `select import_backup('{}'::jsonb)`)).rejects.toThrow(/иесі/i)
+    await expect(as(db, NEW, `select set_user_role('${OWNER}', 'pending')`)).rejects.toThrow()
+    await expect(as(db, OWNER, `select set_user_role('${OWNER}', 'pending')`)).rejects.toThrow(/Иесінің/)
+    expect((await as(db, OWNER, `select jsonb_array_length(list_users()) n`))[0].n).toBeGreaterThanOrEqual(2)
+    await as(db, OWNER, `select set_user_role('${NEW}', 'pending')`)
+    await expect(as(db, NEW, `select unnamed_debt_days()`)).rejects.toThrow()
+    await as(db, OWNER, `select delete_user('${NEW}')`)
+    expect((await db.query<any>(`select count(*)::int c from profiles where id='${NEW}'`)).rows[0].c).toBe(0)
   })
 })

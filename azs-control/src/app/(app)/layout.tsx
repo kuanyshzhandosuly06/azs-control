@@ -30,6 +30,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [ready, setReady] = useState(false)
+  const [pending, setPending] = useState(false)
   const configured = isConfigured()
 
   useEffect(() => {
@@ -40,7 +41,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       if (!data.user) { router.replace('/login'); return }
       const { data: prof } = await sb().from('profiles').select('role').eq('id', data.user.id).maybeSingle()
       if (!prof) { await sb().auth.signOut(); router.replace('/login'); return }
-      if (alive) setReady(true)
+      if (alive) { setPending((prof as { role: string }).role === 'pending'); setReady(true) }
     })()
     const { data: sub } = sb().auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') router.replace('/login') })
     return () => { alive = false; sub.subscription.unsubscribe() }
@@ -50,6 +51,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (!configured) return <SetupNotice />
   if (!ready) return <div className="p-10"><Loading text="Тексерілуде…" /></div>
+
+  if (pending) return (
+    <main className="flex min-h-screen items-center justify-center p-4">
+      <div className="panel w-full max-w-sm space-y-4 p-6 text-center">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-navy-900 text-2xl font-black text-accent">AZS</div>
+        <h1 className="text-xl font-extrabold text-navy-800">Растауды күтіңіз</h1>
+        <p className="text-sm text-slate-600">Аккаунтыңыз тіркелді. Бекет иесі растағаннан кейін қолданба ашылады.</p>
+        <button className="btn-primary w-full" onClick={() => window.location.reload()}>Тексеру</button>
+        <button className="btn-ghost w-full" onClick={async () => { await sb().auth.signOut(); router.replace('/login') }}>Шығу</button>
+      </div>
+    </main>
+  )
 
   const active = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href + '/'))
 

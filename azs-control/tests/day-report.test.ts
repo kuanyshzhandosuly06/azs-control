@@ -108,3 +108,26 @@ describe('Күндік есеп v2: үлесті бөлу, қайтару, жо�
     await q(`select save_day_report('2026-12-20', $1::jsonb, 0, 0, null)`, [JSON.stringify([rd(0, 1120, 1140)])])
   })
 })
+
+describe('Бір күнде бірнеше ауысым есебі', () => {
+  it('10:00 және 21:00 есептері бір күнде жеке сақталады, қайталанған уақытқа болмайды', async () => {
+    await q(`select save_day_report('2026-12-22', $1::jsonb, 1000, 1500, '10:00')`, [JSON.stringify([rd(0, 1140, 1150), rd(1, 560, 570)])])
+    await q(`select save_day_report('2026-12-22', $1::jsonb, 0, 500, '21:00')`, [JSON.stringify([rd(0, 1150, 1160), rd(2, 225.5, 235.5)])])
+    await expect(q(`select save_day_report('2026-12-22', $1::jsonb, 0, 0, '21:00')`, [JSON.stringify([rd(0, 1160, 1170)])])).rejects.toThrow(/сақталып қойған/)
+    const s = (await q(`select report_summary('2026-12-22','2026-12-22') as r`))[0].r
+    expect(num(s.revenue)).toBe(12000) // 40 л × 300
+    expect(num(s.debt_sales)).toBe(2000)
+    expect(num(s.card)).toBe(1000)
+    expect(num((await q('select unnamed_debt_days() as d'))[0].d.find((x: any) => String(x.day).startsWith('2026-12-22')).amount)).toBe(2000)
+  })
+  it('бір ауысымды жою: басқасы қалады, қарыз қайта құрылады, аттар қайтарылады', async () => {
+    await q(`select assign_unnamed_debt('2026-12-22', $1::jsonb)`, [JSON.stringify([{ name: 'Дәурен', amount: 700 }])])
+    const n = (await q(`select delete_shift_report('2026-12-22','10:00') as n`))[0].n
+    expect(Number(n)).toBe(2)
+    const s = (await q(`select report_summary('2026-12-22','2026-12-22') as r`))[0].r
+    expect(num(s.revenue)).toBe(6000) // тек 21:00 есебі: 20 л
+    expect(num(s.debt_sales)).toBe(500)
+    expect(num((await q('select unnamed_debt_days() as d'))[0].d.find((x: any) => String(x.day).startsWith('2026-12-22')).amount)).toBe(500)
+    expect(num((await q(`select balance from customer_balances where full_name='Дәурен'`))[0].balance)).toBe(0)
+  })
+})

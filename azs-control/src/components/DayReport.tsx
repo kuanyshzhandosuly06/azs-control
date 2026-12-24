@@ -14,6 +14,8 @@ const addDays = (iso: string, d: number) => { const t = new Date(iso + 'T12:00:0
 const nf = (x: number) => x.toLocaleString('ru-RU', { maximumFractionDigits: 3 })
 type Line = { start?: string; end: string; price?: string }
 type Named = { id: string; name: string; amount: number }
+type Shift = { label: string; liters: number; total: number; cash: number; card: number; debt: number }
+const nowHHMM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 type Pay = { id: string; name: string; amount: number; method: 'cash' | 'card'; advance: boolean }
 
 /** Тетрадь сияқты күндік есеп: әр колонканың кешегі/бүгінгі цифры → литр → сома → Kaspi Gold / қарыз / қолма-қол */
@@ -24,7 +26,8 @@ export default function DayReport() {
   const [debt, setDebt] = useState('')
   const [nm, setNm] = useState('')
   const [amt, setAmt] = useState('')
-  const [delDay, setDelDay] = useState(false)
+  const [time, setTime] = useState(nowHHMM())
+  const [delShift, setDelShift] = useState<string | null>(null)
   const [repay, setRepay] = useState(false)
   const [view, setViewState] = useState<'table' | 'cards'>('cards')
   useEffect(() => { try { const v = localStorage.getItem('azs_dr_view'); if (v === 'cards' || v === 'table') setViewState(v) } catch {} }, [])
@@ -36,7 +39,7 @@ export default function DayReport() {
 
   const { data, error, loading, reload } = useData(async () => {
     const from = addDays(date, -40)
-    const [dispensers, products, rd, series, unnamed, named, customers, pays] = await Promise.all([
+    const [dispensers, products, rd, series, unnamed, named, customers, pays, shiftSales] = await Promise.all([
       getDispensers(), getProducts(),
       sb().from('dispenser_readings').select('*').gte('reading_date', from).order('reading_date', { ascending: true }).order('created_at', { ascending: true }),
       getSeries(from, addDays(date, 0), 'day'),
@@ -44,22 +47,34 @@ export default function DayReport() {
       sb().from('customer_debts').select('id, amount, debt_date, note, customers(full_name)').eq('debt_date', date).eq('note', 'Күндік есептен бөлінді'),
       getCustomerBalances(),
       sb().from('debt_payments').select('id, amount, method, is_advance, paid_at, customers(full_name)').eq('paid_at', date),
+      sb().from('sales').select('id, note, liters, total, sale_payments(method, amount)').eq('sale_date', date),
     ])
     if (rd.error) throw new Error(rd.error.message)
     const readings = (rd.data as any[]).map((r) => ({ dispenser_id: r.dispenser_id as string, date: String(r.reading_date).slice(0, 10), start: Number(r.start_reading), end: Number(r.end_reading), liters: Number(r.liters) }))
     const namedRows: Named[] = ((named.data as any[]) ?? []).map((r) => ({ id: r.id, name: r.customers?.full_name ?? '', amount: Number(r.amount) }))
     const payRows: Pay[] = ((pays.data as any[]) ?? []).map((r) => ({ id: r.id, name: r.customers?.full_name ?? '', amount: Number(r.amount), method: r.method, advance: !!r.is_advance }))
-    return { dispensers: dispensers.filter((d) => d.is_active), products, readings, series, unnamed, namedRows, customers, payRows }
+    const byLabel = new Map<string, Shift>()
+    for (const r of ((shiftSales.data as any[]) ?? [])) {
+      const note: string = r.note ?? ''
+      if (!note.startsWith('Күндік есеп')) continue
+      const label = note.includes(' · ') ? note.split(' · ')[1] : ''
+      const x = byLabel.get(label) ?? { label, liters: 0, total: 0, cash: 0, card: 0, debt: 0 }
+      x.liters += Number(r.liters); x.total += Number(r.total)
+      for (const pm of (r.sale_payments ?? []) as any[]) { const a = Number(pm.amount); if (pm.method === 'cash') x.cash += a; else if (pm.method === 'card') x.card += a; else x.debt += a }
+      byLabel.set(label, x)
+    }
+    const shifts = Array.from(byLabel.values()).sort((a, b) => a.label.localeCompare(b.label))
+    return { dispensers: dispensers.filter((d) => d.is_active), products, readings, series, unnamed, namedRows, customers, payRows, shifts }
   }, [date])
   if (loading && !data) return <Loading />
   if (error || !data) return <ErrorBox error={error ?? 'Қате'} retry={reload} />
-  const { dispensers, products, readings, series, unnamed, namedRows, customers, payRows } = data
+  const { dispensers, products, readings, series, unnamed, namedRows, customers, payRows, shifts } = data
 
   const dayReadings = readings.filter((r) => r.date === date)
-  const alreadySaved = dayReadings.length > 0
+  const alreadySaved = false // бір күнде бірнеше ауысым есебі болады
   const rows = dispensers.map((d) => {
     const p = products.find((x) => x.id === d.product_id)
-    const prev = [...readings].reverse().find((r) => r.dispenser_id === d.id && r.date < date)
+    const prev = [...readings].reverse().find((r) => r.dispenser_id === d.id && r.date <= date)
     const startDefault = prev ? String(prev.end) : Number(d.meter_start) > 0 ? String(d.meter_start) : ''
     const l = lines[d.id] ?? { end: '' }
     const sRaw = l.start ?? startDefault
@@ -110,8 +125,23 @@ export default function DayReport() {
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <div className="w-44"><Field label="Күні"><DateInput className="inp" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field></div>
           <div className="hidden overflow-hidden rounded-xl border border-slate-200 text-sm font-semibold min-[900px]:flex"><button type="button" className={`px-3 py-2 ${view === 'table' ? 'bg-navy-800 text-white' : 'bg-white text-slate-600'}`} onClick={() => setView('table')}>Кесте (тетрадь)</button><button type="button" className={`px-3 py-2 ${view === 'cards' ? 'bg-navy-800 text-white' : 'bg-white text-slate-600'}`} onClick={() => setView('cards')}>Карточкалар</button></div>
-          {alreadySaved && <div className="flex-1"><Alert tone="info">Бұл күннің есебі сақталған. Түзету үшін алдымен жойып, қайта енгізіңіз. <button className="ml-2 font-semibold text-loss underline" onClick={() => setDelDay(true)}>Күн есебін жою</button></Alert></div>}
+          <div className="w-32"><Field label="Ауысым уақыты"><input type="time" aria-label="Ауысым уақыты" className="inp" value={time} onChange={(e) => setTime(e.target.value)} /></Field></div>
         </div>
+
+        {shifts.length > 0 && (
+          <div className="mb-4 rounded-xl border border-slate-200">
+            <div className="border-b border-slate-100 px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-500">Бұл күннің сақталған есептері (ауысымдар)</div>
+            <ul className="divide-y divide-slate-100">
+              {shifts.map((x) => (
+                <li key={x.label} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <span className="font-bold text-navy-800">{x.label ? x.label : 'Уақыт көрсетілмеген'}</span>
+                  <span className="tabular-nums text-slate-600">{fmtLiters(x.liters)} · <b className="text-navy-800">{fmtMoney(x.total)}</b> · Kaspi {fmtMoney(x.card)} · нал {fmtMoney(x.cash)} · қарыз <span className="text-loss">{fmtMoney(x.debt)}</span></span>
+                  <button className="btn-ghost btn-sm text-loss" aria-label={`${x.label || 'Есепті'} жою`} onClick={() => setDelShift(x.label)}>Жою</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {view === 'table' && wide ? (
           <>
@@ -245,8 +275,8 @@ export default function DayReport() {
         {!alreadySaved && (
           <button className="btn-primary mt-4 w-full sm:w-auto" disabled={busy || !canSave} onClick={async () => {
             const payload = touched.map((r) => ({ dispenser_id: r.d.id, start: r.lo, end: r.hi, price: r.price > 0 ? r.price : null }))
-            const res = await run(() => rpc('save_day_report', { p_date: date, p_readings: payload, p_card: cardN, p_debt: debtN, p_note: null }), 'Күндік есеп сақталды')
-            if (res !== undefined) { setLines({}); setCard(''); setDebt(''); reload() }
+            const res = await run(() => rpc('save_day_report', { p_date: date, p_readings: payload, p_card: cardN, p_debt: debtN, p_note: time || null }), 'Күндік есеп сақталды')
+            if (res !== undefined) { setLines({}); setCard(''); setDebt(''); setTime(nowHHMM()); reload() }
           }}>{busy ? 'Күтіңіз…' : 'Күндік есепті сақтау'}</button>
         )}
       </Card>
@@ -316,8 +346,8 @@ export default function DayReport() {
       <div className="mt-4">
         <Card title={`5. Қарыз қайтарылды және артық ақша — ${fmtDate(date)}`}>
           {(() => {
-            const sp = alreadySaved ? series.find((x) => x.bucket === date) : null
-            const sCash = sp ? sp.cash : Math.max(cash, 0), sCard = sp ? sp.card : cardN
+            const sp = series.find((x) => x.bucket === date)
+            const sCash = sp ? sp.cash : 0, sCard = sp ? sp.card : 0
             const sum = (f: (x: Pay) => boolean, m: 'cash' | 'card') => round2(payRows.filter((x) => f(x) && x.method === m).reduce((a, x) => a + x.amount, 0))
             const rCash = sum((x) => !x.advance, 'cash'), rCard = sum((x) => !x.advance, 'card')
             const aCash = sum((x) => x.advance, 'cash'), aCard = sum((x) => x.advance, 'card')
@@ -355,8 +385,8 @@ export default function DayReport() {
       {repay && <RepayModal customers={customers} date={date} onClose={() => setRepay(false)} onDone={() => { setRepay(false); reload() }} />}
       {adv && <AdvanceModal customers={customers} date={date} onClose={() => setAdv(false)} onDone={() => { setAdv(false); reload() }} />}
 
-      <Confirm open={delDay} busy={busy} title="Күндік есепті жою" text={`${fmtDate(date)} күнгі есептегіш көрсеткіштері, сатылымдар және бөлінген қарыздар жойылады. Қойма мен касса қайта есептеледі.`} onNo={() => setDelDay(false)}
-        onYes={async () => { const x = await run(() => rpc('delete_day_report', { p_date: date }), 'Күндік есеп жойылды'); setDelDay(false); if (x !== undefined) reload() }} />
+      <Confirm open={delShift !== null} busy={busy} title="Ауысым есебін жою" text={`${fmtDate(date)} күнгі ${delShift ? delShift : 'есеп'} есебі жойылады: сатылымдар, есептегіш көрсеткіштері. Күннің қарыз аттары жалпы қарызға қайтады, қойма мен касса қайта есептеледі.`} onNo={() => setDelShift(null)}
+        onYes={async () => { const x = await run(() => rpc('delete_shift_report', { p_date: date, p_label: delShift || null }), 'Есеп жойылды'); setDelShift(null); if (x !== undefined) reload() }} />
     </>
   )
 }

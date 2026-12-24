@@ -7,6 +7,7 @@ import migration3 from '../supabase/migrations/0003_debt_batch.sql?raw'
 import migration4 from '../supabase/migrations/0004_advance.sql?raw'
 import migration5 from '../supabase/migrations/0005_day_report.sql?raw'
 import migration6 from '../supabase/migrations/0006_day_report_v2.sql?raw'
+import migration7 from '../supabase/migrations/0007_shift_reports.sql?raw'
 import wasmB64 from './generated/pglite.wasm.gz.b64?raw'
 import dataB64 from './generated/pglite.data.gz.b64?raw'
 import initdbB64 from './generated/initdb.wasm.gz.b64?raw'
@@ -74,6 +75,8 @@ async function boot(): Promise<PGlite> {
   if (!has5.rows[0].r) await db.exec(migration5)
   const has6 = await db.query<{ r: string | null }>(`select to_regprocedure('public.delete_day_report(date)') as r`)
   if (!has6.rows[0].r) await db.exec(migration6)
+  const has7 = await db.query<{ r: string | null }>(`select to_regprocedure('public.delete_shift_report(date,text)') as r`)
+  if (!has7.rows[0].r) await db.exec(migration7)
   mode.offline = true
   mode.importBackup = importBackup
   return db

@@ -45,7 +45,7 @@ function Extra() {
       <div className="grid max-w-3xl gap-4 sm:grid-cols-3">
         {row('overdue_days', 'Қарыз мерзімі, күн', 'Осыдан асса, қарыз «кешіккен» болады')}
         {row('monthly_goal', 'Айлық таза пайда мақсаты, ₸', '0 = мақсат жоқ')}
-        {mode.offline && row('lock_minutes', 'Автоматты құлыптау, минут', '0 = өшірулі. Қолданба қозғалмаса, құпиясөз сұралады')}
+        {(mode.offline || mode.lock) && row('lock_minutes', 'Автоматты құлыптау, минут', '0 = өшірулі. Қолданба қозғалмаса, құпиясөз сұралады')}
       </div>
       <div className="mt-3"><button className="btn-primary" disabled={busy || Object.keys(e).length === 0} onClick={() => run(async () => {
         for (const [k, v] of Object.entries(e)) { const n = Number(String(v).replace(',', '.')); if (!Number.isFinite(n) || n < 0) throw new Error('Сан дұрыс емес'); await setSetting(k as keyof AppSettings, n) }

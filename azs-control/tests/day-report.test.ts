@@ -131,3 +131,37 @@ describe('Бір күнде бірнеше ауысым есебі', () => {
     expect(num((await q(`select balance from customer_balances where full_name='Дәурен'`))[0].balance)).toBe(0)
   })
 })
+
+describe('Ауысым: қарыз қайтарымы, артық ақша, сдача қоры', () => {
+  let cust: string
+  it('save_shift: цифрлар + Kaspi + қарыз + қайтарылған қарыз + артық ақша + сдача қоры бір әрекетпен', async () => {
+    // алдымен қарызы бар клиент
+    await q(`select create_manual_debt('Қайрат', 5000, '2026-12-23')`)
+    cust = (await q(`select id from customers where full_name='Қайрат'`))[0].id
+    const r = (await q(`select save_shift('2026-12-24', $1::jsonb, 1000, 500, '21:00', 3000, $2::jsonb, $3::jsonb) as r`,
+      [JSON.stringify([rd(1, 570, 580)]), JSON.stringify([{ customer_id: cust, amount: 2000, method: 'cash' }]), JSON.stringify([{ name: 'Сдачалы', amount: 100, method: 'cash' }])]))[0].r
+    expect(num(r.total)).toBe(3000)
+    expect(num(r.repaid)).toBe(2000)
+    expect(num(r.advances)).toBe(100)
+    expect(num((await q(`select balance from customer_balances where id=$1`, [cust]))[0].balance)).toBe(3000)
+    expect(num((await q(`select balance from customer_balances where full_name='Сдачалы'`))[0].balance)).toBe(-100)
+    expect(num((await q(`select amount from shift_floats where shift_date='2026-12-24' and label='21:00'`))[0].amount)).toBe(3000)
+    // қайтарылған қарыз сатылым емес
+    const s = (await q(`select report_summary('2026-12-24','2026-12-24') as r`))[0].r
+    expect(num(s.revenue)).toBe(3000)
+    expect(num(s.debt_repaid)).toBe(2000)
+  })
+  it('ауысымды жойғанда қайтарым, артық ақша және сдача қоры да жойылады', async () => {
+    await q(`select delete_shift_report('2026-12-24','21:00')`)
+    expect(num((await q(`select balance from customer_balances where id=$1`, [cust]))[0].balance)).toBe(5000)
+    expect((await q(`select count(*)::int c from customers where full_name='Сдачалы'`))[0].c).toBe(1)
+    expect(num((await q(`select balance from customer_balances where full_name='Сдачалы'`))[0].balance)).toBe(0)
+    expect((await q(`select count(*)::int c from shift_floats where shift_date='2026-12-24'`))[0].c).toBe(0)
+  })
+  it('көшірмеде сдача қоры бар; бөтен адам шақыра алмайды', async () => {
+    await q(`select save_shift('2026-12-25', $1::jsonb, 0, 0, '10:00', 1500, '[]'::jsonb, '[]'::jsonb)`, [JSON.stringify([rd(1, 580, 590)])])
+    const b = (await q('select export_backup() as b'))[0].b
+    expect(b.shift_floats.length).toBe(1)
+    await expect(as(db, STRANGER, `select save_shift('2026-12-26', '[]'::jsonb, 0, 0, null, 0, null, null)`)).rejects.toThrow()
+  })
+})

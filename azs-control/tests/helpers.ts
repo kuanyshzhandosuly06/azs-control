@@ -23,6 +23,7 @@ export async function makeDb() {
   await db.exec(readFileSync(join(__dirname, '../supabase/migrations/0005_day_report.sql'), 'utf8'))
   await db.exec(readFileSync(join(__dirname, '../supabase/migrations/0006_day_report_v2.sql'), 'utf8'))
   await db.exec(readFileSync(join(__dirname, '../supabase/migrations/0007_shift_reports.sql'), 'utf8'))
+  await db.exec(readFileSync(join(__dirname, '../supabase/migrations/0008_shift_cash.sql'), 'utf8'))
   await db.exec(`insert into auth.users (id, email) values ('${OWNER}','owner@azs.local'),('${STRANGER}','x@azs.local')`)
   return db
 }

@@ -117,7 +117,7 @@ function BackupReminder() {
   }, [])
   if (!show) return null
   return (
-    <div className="fixed inset-x-3 top-3 z-40 rounded-xl bg-orange-50 p-3 text-sm text-navy-800 shadow-xl">
+    <div className="m-3 rounded-xl bg-orange-50 p-3 text-sm text-navy-800 shadow">
       <b>Деректер көшірмесін сақтаңыз.</b> Деректер бұлтта тұр, бірақ файл көшірмесі қосымша сақтық үшін керек. Соңғы көшірмеден бері 3 күннен астам өтті.
       <div className="mt-2 flex gap-3">
         <button className="btn-primary btn-sm" onClick={async () => { await saveFile(`azs-control-көшірме-${new Date().toISOString().slice(0, 10)}.json`, await getBackupData()); setShow(daysSinceBackup() >= 3) }}>Қазір сақтау</button>
@@ -129,7 +129,7 @@ function BackupReminder() {
 
 function Boot() {
   useEffect(() => { ;(window as unknown as Record<string, unknown>).__azsReady = true; if (!window.location.hash) history.replaceState(null, '', '#/') }, [])
-  return <><Router /><AutoLock /><BackupReminder /><InstallBanner /></>
+  return <><BackupReminder /><Router /><AutoLock /><InstallBanner /></>
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -1,7 +1,7 @@
 // Бұлттық нұсқаны нағыз Supabase жобасында тексеру: кіру, ауысым сақтау, екінші құрылғыдан көру
 const { chromium } = require('playwright')
 const path = require('node:path')
-const BASE = 'file://' + path.resolve(__dirname, '../../dist-cloud-pwa/index.html') + '#'
+const BASE = process.env.BASE || ('file://' + path.resolve(__dirname, '../../dist-cloud-pwa/index.html') + '#')
 const LOGIN = process.env.AZS_LOGIN, PW = process.env.AZS_PW
 let failed = 0
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) failed++ }

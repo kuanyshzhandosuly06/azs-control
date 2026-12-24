@@ -165,3 +165,16 @@ describe('Ауысым: қарыз қайтарымы, артық ақша, сд
     await expect(as(db, STRANGER, `select save_shift('2026-12-26', '[]'::jsonb, 0, 0, null, 0, null, null)`)).rejects.toThrow()
   })
 })
+
+describe('Ортақ касса: қайтарылған қарыз мен артық ақша кассаға кіреді', () => {
+  it('cash_balance сатылым + қайтарым + артық ақшаны қосады, сдача қоры қосылмайды', async () => {
+    const before = (await q(`select cash_balance('2026-12-31') as r`))[0].r
+    await q(`select create_manual_debt('Касса Тест', 4000, '2026-12-27')`)
+    const c = (await q(`select id from customers where full_name='Касса Тест'`))[0].id
+    await q(`select save_shift('2026-12-28', $1::jsonb, 0, 0, '09:00', 7000, $2::jsonb, $3::jsonb)`,
+      [JSON.stringify([rd(1, 590, 600)]), JSON.stringify([{ customer_id: c, amount: 1500, method: 'cash' }]), JSON.stringify([{ name: 'Артық Касса', amount: 200, method: 'card' }])])
+    const after = (await q(`select cash_balance('2026-12-31') as r`))[0].r
+    expect(num(after.cash) - num(before.cash)).toBe(3000 + 1500)
+    expect(num(after.card) - num(before.card)).toBe(200)
+  })
+})

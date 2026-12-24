@@ -96,7 +96,7 @@ function AutoLock() {
     let mins = 5, last = Date.now(), timer: ReturnType<typeof setTimeout> | undefined
     const lock = async () => { if (mins > 0 && (await hasSession())) { await sb().auth.signOut(); navigate('/login', true) } }
     const arm = () => { last = Date.now(); clearTimeout(timer); if (mins > 0) timer = setTimeout(lock, mins * 60000) }
-    const load = () => getSettings().then((c) => { mins = c.lock_minutes; arm() }).catch(() => arm())
+    const load = () => hasSession().then((ok) => (ok ? getSettings() : Promise.reject(new Error('no session')))).then((c) => { mins = c.lock_minutes; arm() }).catch(() => arm())
     const vis = () => { if (document.visibilityState === 'visible') { if (mins > 0 && Date.now() - last > mins * 60000) void lock(); else void load() } }
     const evs = ['pointerdown', 'keydown', 'touchstart', 'scroll']
     evs.forEach((e) => window.addEventListener(e, arm, { passive: true }))
@@ -117,7 +117,7 @@ function BackupReminder() {
   }, [])
   if (!show) return null
   return (
-    <div className="fixed inset-x-3 bottom-3 z-50 rounded-xl bg-orange-50 p-3 text-sm text-navy-800 shadow-xl">
+    <div className="fixed inset-x-3 top-3 z-40 rounded-xl bg-orange-50 p-3 text-sm text-navy-800 shadow-xl">
       <b>Деректер көшірмесін сақтаңыз.</b> Деректер бұлтта тұр, бірақ файл көшірмесі қосымша сақтық үшін керек. Соңғы көшірмеден бері 3 күннен астам өтті.
       <div className="mt-2 flex gap-3">
         <button className="btn-primary btn-sm" onClick={async () => { await saveFile(`azs-control-көшірме-${new Date().toISOString().slice(0, 10)}.json`, await getBackupData()); setShow(daysSinceBackup() >= 3) }}>Қазір сақтау</button>

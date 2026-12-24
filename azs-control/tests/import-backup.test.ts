@@ -46,3 +46,19 @@ describe('Көшірмеден толық қалпына келтіру (import_
     expect((await q('select count(*)::int c from sales'))[0].c).toBeGreaterThan(0)
   })
 })
+
+describe('Қауіпсіздік (0012): ішкі функциялар жабық, тіркелу жабық', () => {
+  it('ішкі функцияларды authenticated шақыра алмайды', async () => {
+    await expect(as(db, OWNER, `select _assert_owner()`)).rejects.toThrow()
+    await expect(as(db, OWNER, `select _recalc_inventory(gen_random_uuid())`)).rejects.toThrow()
+    await expect(as(db, STRANGER, `select _unnamed_customer()`)).rejects.toThrow()
+  })
+  it('бөтен адам қарыз туралы ақпаратты ала алмайды', async () => {
+    await expect(as(db, STRANGER, `select unnamed_debt_days()`)).rejects.toThrow()
+    await expect(as(db, STRANGER, `select customer_balance(gen_random_uuid())`)).rejects.toThrow()
+    expect((await as(db, OWNER, `select unnamed_debt_days() as r`))[0].r).toBeTruthy()
+  })
+  it('жаңа аккаунт құруға болмайды', async () => {
+    await expect(db.exec(`insert into auth.users (id, email) values (gen_random_uuid(), 'hacker@azs.local')`)).rejects.toThrow(/Тіркелу жабық/)
+  })
+})

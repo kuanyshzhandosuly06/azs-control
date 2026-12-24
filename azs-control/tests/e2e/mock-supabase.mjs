@@ -28,6 +28,7 @@ await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0009_unnam
 await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0010_handover.sql'), 'utf8'))
 await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0011_import_backup.sql'), 'utf8'))
 await db.exec(`insert into auth.users (id, email) values ('${OWNER}','admin@azs.local')`)
+await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0012_lockdown.sql'), 'utf8'))
 
 let queue = Promise.resolve()
 const serial = (fn) => (queue = queue.then(fn, fn))

@@ -33,7 +33,6 @@ export default function DayReport() {
   const [repay, setRepay] = useState(false)
   const [open, setOpen] = useState(false)
   const [repRows, setRepRows] = useState<PRow[]>([])
-  const [advRows, setAdvRows] = useState<PRow[]>([])
   const [floatAmt, setFloatAmt] = useState('')
   const [adv, setAdv] = useState(false)
   const { busy, run } = useAction()
@@ -125,15 +124,13 @@ export default function DayReport() {
   }
   const setP = (list: PRow[], set: (r: PRow[]) => void, i: number, patch: Partial<PRow>) => set(list.map((r, k) => (k === i ? { ...r, ...patch } : r)))
   const repUsed = repRows.filter((r) => r.name.trim() || r.amount.trim())
-  const advUsed = advRows.filter((r) => r.name.trim() || r.amount.trim())
   const repAmt = (r: PRow) => (Number.isFinite(num(r.amount)) ? num(r.amount) : 0)
   const repOk = repUsed.every((r) => { const c = debtors.find((x) => x.id === r.id); return !!c && repAmt(r) > 0 && repAmt(r) <= c.balance })
-  const advOk = advUsed.every((r) => r.name.trim() && repAmt(r) > 0)
   const sumBy = (list: PRow[], m: 'cash' | 'card') => round2(list.filter((r) => r.method === m).reduce((a, r) => a + repAmt(r), 0))
   const floatN = Number.isFinite(num(floatAmt)) ? num(floatAmt) : 0
-  const handCash = round2(Math.max(cash, 0) + sumBy(repUsed, 'cash') + sumBy(advUsed, 'cash'))
-  const handCard = round2(cardN + sumBy(repUsed, 'card') + sumBy(advUsed, 'card'))
-  const canSave = touched.length > 0 && total > 0 && errs.length === 0 && repOk && advOk
+  const handCash = round2(Math.max(cash, 0) + sumBy(repUsed, 'cash'))
+  const handCard = round2(cardN + sumBy(repUsed, 'card'))
+  const canSave = touched.length > 0 && total > 0 && errs.length === 0 && repOk
   const dayTotals = shifts.reduce((a, x) => ({ liters: a.liters + x.liters, total: a.total + x.total, cash: a.cash + x.cash, card: a.card + x.card, debt: a.debt + x.debt }), { liters: 0, total: 0, cash: 0, card: 0, debt: 0 })
 
   return (
@@ -245,7 +242,6 @@ export default function DayReport() {
             <input inputMode="decimal" aria-label="Қарыз сомасы" disabled={!allEntered} placeholder="0" className="inp mt-1 text-lg font-bold" value={debt} onChange={(ev) => setDebt(ev.target.value)} /></div>
         </div>
         <datalist id="sh-debtors">{debtors.map((c) => <option key={c.id} value={c.full_name} />)}</datalist>
-        <datalist id="sh-all">{known.map((c) => <option key={c.id} value={c.full_name} />)}</datalist>
 
         <div className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">4. Ауысымда қарызын қайтарғандар</div>
         {repRows.map((r, i) => {
@@ -263,25 +259,14 @@ export default function DayReport() {
         })}
         <button type="button" className="btn-ghost btn-sm" onClick={() => setRepRows([...repRows, blankP()])}>+ Қарыз қайтарған адам</button>
 
-        <div className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">5. Артық ақша қалдырғандар (сдача қайтарылмаған)</div>
-        {advRows.map((r, i) => (
-          <div key={i} className="mb-2 grid grid-cols-6 gap-2">
-            <input className="inp col-span-3" list="sh-all" placeholder="Кім қалдырды" aria-label="Артық ақша қалдырған адам" value={r.name} onChange={(ev) => pickName(advRows, setAdvRows, i, ev.target.value, known)} />
-            <input inputMode="decimal" className="inp col-span-1" placeholder="Сома" aria-label="Артық ақша сомасы" value={r.amount} onChange={(ev) => setP(advRows, setAdvRows, i, { amount: ev.target.value })} />
-            <select className="inp col-span-1" value={r.method} onChange={(ev) => setP(advRows, setAdvRows, i, { method: ev.target.value as 'cash' | 'card' })}><option value="cash">Нал</option><option value="card">Kaspi</option></select>
-            <button type="button" className="btn-ghost btn-sm text-loss" aria-label="Жолды алып тастау" onClick={() => setAdvRows(advRows.filter((_, k) => k !== i))}>✕</button>
-          </div>
-        ))}
-        <button type="button" className="btn-ghost btn-sm" onClick={() => setAdvRows([...advRows, blankP()])}>+ Артық ақша қалдырған адам</button>
-
-        <div className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">6. Операторға сдача беру үшін берілген ақша</div>
+        <div className="mb-1 mt-5 text-xs font-bold uppercase tracking-wide text-slate-500">5. Операторға сдача беру үшін берілген ақша</div>
         <input inputMode="decimal" aria-label="Сдача үшін берілген ақша" className="inp max-w-xs" placeholder="0" value={floatAmt} onChange={(ev) => setFloatAmt(ev.target.value)} />
         <p className="mt-1 text-xs text-slate-500">Клиенттерге сдача қайтару үшін операторға қосымша берілген ақша. Бұл сатылым емес, тек ауысым соңында қайтарылуы керек сома ретінде есептеледі.</p>
 
         <div className="mt-5 rounded-xl bg-navy-800 p-4 text-white">
           <div className="text-xs uppercase tracking-wide text-slate-300">Ауысым соңында оператор тапсыруы керек</div>
           <div className="mt-1 grid gap-2 sm:grid-cols-3">
-            <div><div className="text-xs text-slate-300">Қолма-қол (сатылым + қайтарылған қарыз + артық ақша)</div><div className="text-xl font-extrabold tabular-nums">{fmtMoney(handCash)}</div></div>
+            <div><div className="text-xs text-slate-300">Қолма-қол (сатылым + қайтарылған қарыз)</div><div className="text-xl font-extrabold tabular-nums">{fmtMoney(handCash)}</div></div>
             <div><div className="text-xs text-slate-300">+ Берілген сдача қоры</div><div className="text-xl font-extrabold tabular-nums">{fmtMoney(floatN)}</div></div>
             <div><div className="text-xs text-slate-300">Барлығы қолма-қол · Kaspi жалпы {fmtMoney(handCard)}</div><div className="text-xl font-extrabold tabular-nums text-profit">{fmtMoney(handCash + floatN)}</div></div>
           </div>
@@ -292,9 +277,8 @@ export default function DayReport() {
           <button className="btn-primary" disabled={busy || !canSave} onClick={async () => {
             const payload = touched.map((r) => ({ dispenser_id: r.d.id, start: r.lo, end: r.hi, price: r.price > 0 ? r.price : null }))
             const repay = repUsed.map((r) => ({ customer_id: r.id, amount: repAmt(r), method: r.method }))
-            const advance = advUsed.map((r) => ({ name: r.name.trim(), customer_id: known.find((c) => c.full_name.trim().toLowerCase() === r.name.trim().toLowerCase())?.id ?? null, amount: repAmt(r), method: r.method }))
-            const res = await run(() => rpc('save_shift', { p_date: date, p_readings: payload, p_card: cardN, p_debt: debtN, p_label: time || null, p_float: floatN, p_repay: repay, p_advance: advance }), 'Ауысым есебі сақталды')
-            if (res !== undefined) { setLines({}); setCard(''); setDebt(''); setRepRows([]); setAdvRows([]); setFloatAmt(''); setOpen(false); reload() }
+            const res = await run(() => rpc('save_shift', { p_date: date, p_readings: payload, p_card: cardN, p_debt: debtN, p_label: time || null, p_float: floatN, p_repay: repay, p_advance: [] }), 'Ауысым есебі сақталды')
+            if (res !== undefined) { setLines({}); setCard(''); setDebt(''); setRepRows([]); setFloatAmt(''); setOpen(false); reload() }
           }}>{busy ? 'Күтіңіз…' : 'Ауысымды сақтау'}</button>
         </div>
       </Modal>

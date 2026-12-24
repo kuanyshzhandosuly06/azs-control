@@ -11,6 +11,7 @@ import migration7 from '../supabase/migrations/0007_shift_reports.sql?raw'
 import migration8 from '../supabase/migrations/0008_shift_cash.sql?raw'
 import migration9 from '../supabase/migrations/0009_unnamed_repay.sql?raw'
 import migration10 from '../supabase/migrations/0010_handover.sql?raw'
+import migration13 from '../supabase/migrations/0013_repay_method_later.sql?raw'
 import wasmB64 from './generated/pglite.wasm.gz.b64?raw'
 import dataB64 from './generated/pglite.data.gz.b64?raw'
 import initdbB64 from './generated/initdb.wasm.gz.b64?raw'
@@ -86,6 +87,8 @@ async function boot(): Promise<PGlite> {
   if (!has9.rows[0].r) await db.exec(migration9)
   const has10 = await db.query<{ r: string | null }>(`select to_regclass('public.shift_handovers') as r`)
   if (!has10.rows[0].r) await db.exec(migration10)
+  const has13 = await db.query<{ n: string }>(`select is_nullable as n from information_schema.columns where table_schema='public' and table_name='debt_payments' and column_name='method'`)
+  if (has13.rows[0]?.n === 'NO') await db.exec(migration13)
   mode.offline = true
   mode.importBackup = importBackup
   return db

@@ -180,26 +180,31 @@ describe('Ортақ касса: қайтарылған қарыз мен арт
 })
 
 describe('Аты жазылмаған қайтарылған қарыз', () => {
-  it('жалпы сома кассаға бірден кіреді, кейін адамдарға бөлінеді', async () => {
+  it('жалпы сома: түрі жоқ, кассаға түспейді; адамға тіркегенде нал/Kaspi белгіленіп, кассаға кіреді', async () => {
     await q(`select create_manual_debt('Бөлу А', 3000, '2026-12-27')`)
     await q(`select create_manual_debt('Бөлу Б', 2000, '2026-12-27')`)
-    const before = num((await q(`select cash_balance('2026-12-31') as r`))[0].r.cash)
+    const before = (await q(`select cash_balance('2026-12-31') as r`))[0].r
     await q(`select save_shift('2026-12-29', $1::jsonb, 0, 0, '10:00', 0, $2::jsonb, '[]'::jsonb)`,
-      [JSON.stringify([rd(1, 600, 610)]), JSON.stringify([{ amount: 4000, method: 'cash' }])])
-    const mid = num((await q(`select cash_balance('2026-12-31') as r`))[0].r.cash)
-    expect(mid - before).toBe(3000 + 4000)
+      [JSON.stringify([rd(0, 600, 610)]), JSON.stringify([{ amount: 4000 }])])
+    const mid = (await q(`select cash_balance('2026-12-31') as r`))[0].r
+    expect(num(mid.cash) - num(before.cash)).toBe(3000) // тек сатылымның қолма-қолы, қайтарым әлі кассада жоқ
+    const un = await q(`select method, amount from debt_payments where customer_id is null and paid_at='2026-12-29'`)
+    expect(un[0].method).toBeNull(); expect(num(un[0].amount)).toBe(4000)
     const s = (await q(`select report_summary('2026-12-29','2026-12-29') as r`))[0].r
-    expect(num(s.debt_repaid)).toBe(4000)
+    expect(num(s.debt_repaid)).toBe(4000) // есепте жалпы сома есептеледі
     const pid = (await q(`select id from debt_payments where customer_id is null and paid_at='2026-12-29'`))[0].id
     const a = (await q(`select id from customers where full_name='Бөлу А'`))[0].id
-    await expect(q(`select assign_unnamed_repayment($1, $2::jsonb)`, [pid, JSON.stringify([{ customer_id: a, amount: 3500 }])])).rejects.toThrow()
-    await q(`select assign_unnamed_repayment($1, $2::jsonb)`, [pid, JSON.stringify([{ customer_id: a, amount: 3000 }, { name: 'Бөлу Б', amount: 500 }])])
+    // түрі көрсетілмесе қабылданбайды
+    await expect(q(`select assign_unnamed_repayment($1, $2::jsonb)`, [pid, JSON.stringify([{ customer_id: a, amount: 3000 }])])).rejects.toThrow()
+    await expect(q(`select assign_unnamed_repayment($1, $2::jsonb)`, [pid, JSON.stringify([{ customer_id: a, amount: 3500, method: 'cash' }])])).rejects.toThrow()
+    await q(`select assign_unnamed_repayment($1, $2::jsonb)`, [pid, JSON.stringify([{ customer_id: a, amount: 3000, method: 'cash' }, { name: 'Бөлу Б', amount: 500, method: 'card' }])])
     expect(num((await q(`select balance from customer_balances where full_name='Бөлу А'`))[0].balance)).toBe(0)
     expect(num((await q(`select balance from customer_balances where full_name='Бөлу Б'`))[0].balance)).toBe(1500)
-    const left = await q(`select amount from debt_payments where customer_id is null and paid_at='2026-12-29'`)
-    expect(left.length).toBe(1); expect(num(left[0].amount)).toBe(500)
-    const after = num((await q(`select cash_balance('2026-12-31') as r`))[0].r.cash)
-    expect(after).toBe(mid)
+    const left = await q(`select method, amount from debt_payments where customer_id is null and paid_at='2026-12-29'`)
+    expect(left.length).toBe(1); expect(num(left[0].amount)).toBe(500); expect(left[0].method).toBeNull()
+    const after = (await q(`select cash_balance('2026-12-31') as r`))[0].r
+    expect(num(after.cash) - num(mid.cash)).toBe(3000) // нал бөлігі кассаға кірді
+    expect(num(after.card) - num(mid.card)).toBe(500) // Kaspi бөлігі Kaspi кассасына
   })
   it('ауысымды жойғанда аты жазылмаған және бөлінген қайтарымдар да жойылады', async () => {
     await q(`select delete_shift_report('2026-12-29','10:00')`)

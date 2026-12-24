@@ -24,6 +24,7 @@ await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0005_day_r
 await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0006_day_report_v2.sql'), 'utf8'))
 await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0007_shift_reports.sql'), 'utf8'))
 await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0008_shift_cash.sql'), 'utf8'))
+await db.exec(readFileSync(join(__dirname, '../../supabase/migrations/0009_unnamed_repay.sql'), 'utf8'))
 await db.exec(`insert into auth.users (id, email) values ('${OWNER}','admin@azs.local')`)
 
 let queue = Promise.resolve()

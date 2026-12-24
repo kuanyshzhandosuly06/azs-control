@@ -178,3 +178,32 @@ describe('Ортақ касса: қайтарылған қарыз мен арт
     expect(num(after.card) - num(before.card)).toBe(200)
   })
 })
+
+describe('Аты жазылмаған қайтарылған қарыз', () => {
+  it('жалпы сома кассаға бірден кіреді, кейін адамдарға бөлінеді', async () => {
+    await q(`select create_manual_debt('Бөлу А', 3000, '2026-12-27')`)
+    await q(`select create_manual_debt('Бөлу Б', 2000, '2026-12-27')`)
+    const before = num((await q(`select cash_balance('2026-12-31') as r`))[0].r.cash)
+    await q(`select save_shift('2026-12-29', $1::jsonb, 0, 0, '10:00', 0, $2::jsonb, '[]'::jsonb)`,
+      [JSON.stringify([rd(1, 600, 610)]), JSON.stringify([{ amount: 4000, method: 'cash' }])])
+    const mid = num((await q(`select cash_balance('2026-12-31') as r`))[0].r.cash)
+    expect(mid - before).toBe(3000 + 4000)
+    const s = (await q(`select report_summary('2026-12-29','2026-12-29') as r`))[0].r
+    expect(num(s.debt_repaid)).toBe(4000)
+    const pid = (await q(`select id from debt_payments where customer_id is null and paid_at='2026-12-29'`))[0].id
+    const a = (await q(`select id from customers where full_name='Бөлу А'`))[0].id
+    await expect(q(`select assign_unnamed_repayment($1, $2::jsonb)`, [pid, JSON.stringify([{ customer_id: a, amount: 3500 }])])).rejects.toThrow()
+    await q(`select assign_unnamed_repayment($1, $2::jsonb)`, [pid, JSON.stringify([{ customer_id: a, amount: 3000 }, { name: 'Бөлу Б', amount: 500 }])])
+    expect(num((await q(`select balance from customer_balances where full_name='Бөлу А'`))[0].balance)).toBe(0)
+    expect(num((await q(`select balance from customer_balances where full_name='Бөлу Б'`))[0].balance)).toBe(1500)
+    const left = await q(`select amount from debt_payments where customer_id is null and paid_at='2026-12-29'`)
+    expect(left.length).toBe(1); expect(num(left[0].amount)).toBe(500)
+    const after = num((await q(`select cash_balance('2026-12-31') as r`))[0].r.cash)
+    expect(after).toBe(mid)
+  })
+  it('ауысымды жойғанда аты жазылмаған және бөлінген қайтарымдар да жойылады', async () => {
+    await q(`select delete_shift_report('2026-12-29','10:00')`)
+    expect((await q(`select count(*)::int c from debt_payments where paid_at='2026-12-29'`))[0].c).toBe(0)
+    expect(num((await q(`select balance from customer_balances where full_name='Бөлу А'`))[0].balance)).toBe(3000)
+  })
+})

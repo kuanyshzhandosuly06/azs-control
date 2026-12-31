@@ -6,6 +6,7 @@ import Icon from '@/components/Icon'
 import { isConfigured, sb } from '@/lib/supabase/client'
 import SetupNotice from '@/components/SetupNotice'
 import { Loading } from '@/components/ui'
+import { mode } from '@/lib/mode'
 
 const NAV = [
   { href: '/', label: 'Басты бет', icon: 'home' },
@@ -17,6 +18,7 @@ const NAV = [
   { href: '/income', label: 'Кірістер', icon: 'up' },
   { href: '/expenses', label: 'Шығындар', icon: 'down' },
   { href: '/debts', label: 'Қарыздар', icon: 'users' },
+  { href: '/kaspi', label: 'Kaspi QR', icon: 'wallet', cloudOnly: true },
   { href: '/finance', label: 'Қаржылық есеп', icon: 'wallet' },
   { href: '/analytics', label: 'Талдау', icon: 'up' },
   { href: '/reports/daily', label: 'Күндік есеп', icon: 'cal' },
@@ -76,7 +78,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <ul className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-3">
-        {NAV.map((n) => (
+        {NAV.filter((n) => !('cloudOnly' in n) || mode.lock).map((n) => (
           <li key={n.href}>
             <Link href={n.href} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${active(n.href) ? 'bg-accent text-white shadow' : 'text-slate-300 hover:bg-navy-700 hover:text-white'}`}>
               <Icon name={n.icon} className="h-[18px] w-[18px]" />{n.label}

@@ -27,6 +27,7 @@ import Settings from '../src/app/(app)/settings/page'
 import Shifts from '../src/app/(app)/shifts/page'
 import Analytics from '../src/app/(app)/analytics/page'
 import DayReport from '../src/app/(app)/day-report/page'
+import Kaspi from '../src/app/(app)/kaspi/page'
 
 fontUrls.regular = regular
 fontUrls.bold = bold
@@ -35,7 +36,7 @@ const ROUTES: [RegExp, React.ComponentType, string[]][] = [
   [/^\/$/, Dashboard, []], [/^\/sales$/, Sales, []], [/^\/dispensers$/, Dispensers, []], [/^\/inventory$/, Inventory, []],
   [/^\/purchases$/, Purchases, []], [/^\/oils$/, Oils, []], [/^\/income$/, Income, []], [/^\/expenses$/, Expenses, []],
   [/^\/debts$/, Debts, []], [/^\/debts\/([^/]+)$/, Customer, ['id']], [/^\/finance$/, Finance, []],
-  [/^\/reports\/daily$/, Daily, []], [/^\/reports\/monthly$/, Monthly, []], [/^\/reports\/yearly$/, Yearly, []], [/^\/settings$/, Settings, []], [/^\/shifts$/, Shifts, []], [/^\/analytics$/, Analytics, []], [/^\/day-report$/, DayReport, []],
+  [/^\/reports\/daily$/, Daily, []], [/^\/reports\/monthly$/, Monthly, []], [/^\/reports\/yearly$/, Yearly, []], [/^\/settings$/, Settings, []], [/^\/shifts$/, Shifts, []], [/^\/analytics$/, Analytics, []], [/^\/day-report$/, DayReport, []], [/^\/kaspi$/, Kaspi, []],
 ]
 
 function Router() {
